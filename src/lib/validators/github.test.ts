@@ -27,6 +27,7 @@ function bareProject(overrides: Partial<Project> = {}): Project {
     tags: ["demo"],
     builtWith: ["TypeScript"],
     githubUrl: "https://github.com/hackclub/podium",
+    imageUrls: [],
     memberNames: [],
     memberIds: ["u1"],
     joinCode: "X",

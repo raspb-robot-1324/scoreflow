@@ -260,6 +260,8 @@ export function createSeedDatabase(): AppDatabase {
       });
     });
 
+    const boothLetters = ["A", "A", "B", "B", "C", "C"];
+    const boothNums = ["1", "2", "1", "2", "1", "2"];
     projects.push({
       id: projectId,
       eventId,
@@ -276,6 +278,8 @@ export function createSeedDatabase(): AppDatabase {
       githubUrl: team.githubUrl,
       websiteUrl: team.websiteUrl,
       videoUrl: "videoUrl" in team ? (team as { videoUrl?: string }).videoUrl : undefined,
+      imageUrls: [],
+      boothNumber: `${boothLetters[index] ?? "D"}${boothNums[index] ?? index + 1}`,
       memberNames: [],
       memberIds,
       joinCode: `TEAM${index + 1}${randomUUID().slice(0, 2).toUpperCase()}`,

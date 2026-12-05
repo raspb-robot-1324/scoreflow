@@ -29,6 +29,8 @@ export default function LoginPage() {
   const [mode, setMode] = useState<"signin" | "register">("register");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [backend, setBackend] = useState<"local" | "supabase">("local");
 
   useEffect(() => {
     fetch("/api/session")
@@ -40,6 +42,7 @@ export default function LoginPage() {
           return;
         }
         setUsers(data.demoUsers ?? []);
+        setBackend(data.backend === "supabase" ? "supabase" : "local");
       })
       .catch(() => setError("Could not load auth."))
       .finally(() => setLoading(false));
@@ -82,7 +85,9 @@ export default function LoginPage() {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(
-            mode === "register" ? { name, email } : { email },
+            mode === "register"
+              ? { name, email, password: password || undefined }
+              : { email, password: password || undefined },
           ),
         },
       );
@@ -156,6 +161,25 @@ export default function LoginPage() {
               required
             />
           </div>
+          <div>
+            <Label htmlFor="password">
+              Password{backend === "supabase" ? " *" : " (optional)"}
+            </Label>
+            <Input
+              id="password"
+              type="password"
+              className="mt-1"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required={backend === "supabase" && mode === "register"}
+              minLength={backend === "supabase" ? 6 : undefined}
+              placeholder={
+                backend === "supabase"
+                  ? "At least 6 characters"
+                  : "Leave blank for local demo login"
+              }
+            />
+          </div>
           <Button
             type="submit"
             disabled={busy === "form"}
@@ -168,9 +192,25 @@ export default function LoginPage() {
                 : "Sign in with email"}
           </Button>
           <p className="text-xs text-sky-800/60">
-            Passwordless for the hackathon Wi‑Fi demo. After account creation,
-            go to <Link className="underline" href="/join">/join</Link> with
-            your track code.
+            {backend === "supabase" ? (
+              <>
+                Connected to Supabase Auth + DB. Demo personas use password{" "}
+                <code className="rounded bg-sky-50 px-1">brebeufhx-demo</code>.
+                After signup, open{" "}
+                <Link className="underline" href="/join">
+                  /join
+                </Link>{" "}
+                with your track code.
+              </>
+            ) : (
+              <>
+                Passwordless local demo mode. After account creation, go to{" "}
+                <Link className="underline" href="/join">
+                  /join
+                </Link>{" "}
+                with your track code.
+              </>
+            )}
           </p>
         </form>
 

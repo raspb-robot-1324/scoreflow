@@ -4,22 +4,37 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { BrandMark } from "@/components/brand-mark";
 import { Button } from "@/components/ui/button";
+import { LocaleToggle, useI18n } from "@/lib/i18n";
 import type { SessionUser } from "@/lib/types";
 import { cn } from "@/lib/utils";
-
-const links = [
-  { href: "/dashboard", label: "Projects", roles: ["admin", "judge", "participant", "voter"] },
-  { href: "/submit", label: "Submit", roles: ["participant", "admin"] },
-  { href: "/vote", label: "Peer vote", roles: ["voter"] },
-  { href: "/judge", label: "Judge", roles: ["judge", "admin"] },
-  { href: "/leaderboard", label: "Leaderboard", roles: ["admin", "judge", "participant", "voter", "unassigned"] },
-  { href: "/join", label: "Join code", roles: ["unassigned", "admin", "participant", "voter", "judge"] },
-  { href: "/admin", label: "Admin", roles: ["admin"] },
-];
 
 export function SiteHeader({ user }: { user: SessionUser | null }) {
   const pathname = usePathname();
   const router = useRouter();
+  const { t } = useI18n();
+
+  const links = [
+    { href: "/gallery", label: t("nav.gallery"), roles: ["*"] },
+    {
+      href: "/dashboard",
+      label: t("nav.projects"),
+      roles: ["admin", "judge", "participant", "voter"],
+    },
+    { href: "/submit", label: t("nav.submit"), roles: ["participant", "admin"] },
+    { href: "/vote", label: t("nav.vote"), roles: ["voter"] },
+    { href: "/judge", label: t("nav.judge"), roles: ["judge", "admin"] },
+    {
+      href: "/leaderboard",
+      label: t("nav.leaderboard"),
+      roles: ["admin", "judge", "participant", "voter", "unassigned", "*"],
+    },
+    {
+      href: "/join",
+      label: t("nav.join"),
+      roles: ["unassigned", "admin", "participant", "voter", "judge"],
+    },
+    { href: "/admin", label: t("nav.admin"), roles: ["admin"] },
+  ];
 
   async function logout() {
     await fetch("/api/session", {
@@ -39,8 +54,13 @@ export function SiteHeader({ user }: { user: SessionUser | null }) {
         </Link>
         <nav className="hidden items-center gap-1 md:flex">
           {links.map((link) => {
-            if (user && !link.roles.includes(user.role)) return null;
-            if (!user && link.href !== "/leaderboard") return null;
+            const publicLink = link.roles.includes("*");
+            if (user && !publicLink && !link.roles.includes(user.role)) {
+              return null;
+            }
+            if (!user && !publicLink && link.href !== "/leaderboard") {
+              return null;
+            }
             const active = pathname.startsWith(link.href);
             return (
               <Link
@@ -59,6 +79,7 @@ export function SiteHeader({ user }: { user: SessionUser | null }) {
           })}
         </nav>
         <div className="flex items-center gap-2">
+          <LocaleToggle />
           {user ? (
             <>
               <div className="hidden text-right sm:block">
@@ -71,7 +92,7 @@ export function SiteHeader({ user }: { user: SessionUser | null }) {
                 className="bg-white text-sky-800 hover:bg-sky-50"
                 onClick={logout}
               >
-                Switch user
+                {t("nav.switchUser")}
               </Button>
             </>
           ) : (
@@ -79,7 +100,7 @@ export function SiteHeader({ user }: { user: SessionUser | null }) {
               href="/login"
               className="inline-flex h-7 items-center rounded-lg bg-white px-2.5 text-[0.8rem] font-medium text-sky-800 hover:bg-sky-50"
             >
-              Sign in
+              {t("nav.signIn")}
             </Link>
           )}
         </div>

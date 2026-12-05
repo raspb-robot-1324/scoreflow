@@ -23,6 +23,8 @@ type FormState = {
   websiteUrl: string;
   videoUrl: string;
   imageUrl: string;
+  imageUrls: string;
+  boothNumber: string;
   memberNames: string;
   devpostUrl: string;
 };
@@ -43,6 +45,8 @@ function fromProject(project?: Project | null): FormState {
     websiteUrl: project?.websiteUrl ?? "",
     videoUrl: project?.videoUrl ?? "",
     imageUrl: project?.imageUrl ?? "",
+    imageUrls: (project?.imageUrls ?? []).join(", "),
+    boothNumber: project?.boothNumber ?? "",
     memberNames: (project?.memberNames ?? []).join(", "),
     devpostUrl: project?.devpostUrl ?? "",
   };
@@ -70,6 +74,8 @@ function applyImport(prev: FormState, payload: DevpostImportPayload): FormState 
     websiteUrl: payload.websiteUrl || prev.websiteUrl,
     videoUrl: payload.videoUrl || prev.videoUrl,
     imageUrl: payload.imageUrl || prev.imageUrl,
+    imageUrls: prev.imageUrls,
+    boothNumber: prev.boothNumber,
     memberNames: (
       payload.memberNames?.length
         ? payload.memberNames
@@ -96,9 +102,40 @@ export function SubmissionForm({
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
+  const [uploading, setUploading] = useState(false);
 
   function update<K extends keyof FormState>(key: K, value: FormState[K]) {
     setForm((prev) => ({ ...prev, [key]: value }));
+  }
+
+  async function uploadImage(file: File) {
+    setUploading(true);
+    setError(null);
+    try {
+      const body = new FormData();
+      body.append("file", file);
+      body.append("projectId", project?.id || "draft");
+      const res = await fetch("/api/uploads", { method: "POST", body });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Upload failed");
+      setForm((prev) => {
+        const urls = prev.imageUrls
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean);
+        urls.push(data.url);
+        return {
+          ...prev,
+          imageUrl: prev.imageUrl || data.url,
+          imageUrls: urls.join(", "),
+        };
+      });
+      setMessage("Image uploaded to Supabase Storage.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Upload failed");
+    } finally {
+      setUploading(false);
+    }
   }
 
   async function importDevpost() {
@@ -145,6 +182,8 @@ export function SubmissionForm({
       websiteUrl: form.websiteUrl || null,
       videoUrl: form.videoUrl || null,
       imageUrl: form.imageUrl || null,
+      imageUrls: form.imageUrls,
+      boothNumber: form.boothNumber || null,
       memberNames: form.memberNames,
       devpostUrl: form.devpostUrl || null,
       revalidate: true,
@@ -319,6 +358,14 @@ export function SubmissionForm({
             placeholder="YouTube / Vimeo link"
           />
         </Field>
+        <Field label="Booth number" htmlFor="boothNumber">
+          <Input
+            id="boothNumber"
+            value={form.boothNumber}
+            onChange={(e) => update("boothNumber", e.target.value)}
+            placeholder="A12"
+          />
+        </Field>
         <Field label="Cover image URL (optional)" htmlFor="imageUrl">
           <Input
             id="imageUrl"
@@ -326,6 +373,30 @@ export function SubmissionForm({
             onChange={(e) => update("imageUrl", e.target.value)}
           />
         </Field>
+        <div className="md:col-span-2 space-y-2">
+          <Label htmlFor="imageUpload">Project photos (Supabase Storage)</Label>
+          <Input
+            id="imageUpload"
+            type="file"
+            accept="image/jpeg,image/png,image/webp,image/gif"
+            disabled={uploading}
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) void uploadImage(file);
+              e.target.value = "";
+            }}
+          />
+          <Input
+            value={form.imageUrls}
+            onChange={(e) => update("imageUrls", e.target.value)}
+            placeholder="Uploaded image URLs (comma-separated)"
+          />
+          <p className="text-xs text-sky-800/60">
+            {uploading
+              ? "Uploading…"
+              : "Upload images for the public gallery, or paste URLs."}
+          </p>
+        </div>
         <Field
           label="Extra teammate names (comma-separated)"
           htmlFor="memberNames"

@@ -81,6 +81,8 @@ export async function POST(request: Request) {
     id: `project-${randomUUID().slice(0, 8)}`,
     eventId: event.id,
     ...body,
+    imageUrls: body.imageUrls ?? [],
+    boothNumber: body.boothNumber,
     memberIds: [user.id],
     joinCode: `TEAM${randomUUID().slice(0, 4).toUpperCase()}`,
     checks: checks ?? emptyChecks(),

@@ -1,8 +1,9 @@
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import { SiteHeader } from "@/components/site-header";
 import { CheckDetails } from "@/components/check-badges";
 import { RevalidateButton } from "@/components/revalidate-button";
+import { ProjectMedia } from "@/components/project-media";
 import { Badge } from "@/components/ui/badge";
 import { getSessionUser } from "@/lib/auth";
 import { getEvent, getProject, readDb } from "@/lib/db";
@@ -13,7 +14,6 @@ export default async function ProjectPage({
   params: Promise<{ id: string }>;
 }) {
   const user = await getSessionUser();
-  if (!user) redirect("/login");
   const { id } = await params;
   const db = await readDb();
   const project = getProject(db, id);
@@ -22,8 +22,10 @@ export default async function ProjectPage({
   const members = db.users.filter((u) => project.memberIds.includes(u.id));
   const event = getEvent(db, project.eventId);
   const canEdit =
-    user.role === "admin" ||
-    (project.memberIds.includes(user.id) && event?.phase === "submission");
+    !!user &&
+    (user.role === "admin" ||
+      (project.memberIds.includes(user.id) && event?.phase === "submission"));
+  const canSeeChecks = !!user;
 
   const sections = [
     { title: "About", body: project.description },
@@ -39,7 +41,7 @@ export default async function ProjectPage({
       <SiteHeader user={user} />
       <main className="mx-auto max-w-4xl px-4 py-8 md:px-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <Link href="/dashboard" className="text-sm text-sky-700 hover:underline">
+          <Link href="/gallery" className="text-sm text-sky-700 hover:underline">
             ← Back to gallery
           </Link>
           {canEdit && (
@@ -70,6 +72,14 @@ export default async function ProjectPage({
             </div>
           </div>
 
+          <ProjectMedia
+            projectId={project.id}
+            name={project.name}
+            boothNumber={project.boothNumber}
+            imageUrl={project.imageUrl}
+            imageUrls={project.imageUrls}
+          />
+
           {(project.tags.length > 0 || project.builtWith.length > 0) && (
             <div className="mt-4 flex flex-wrap gap-2">
               {project.tags.map((tag) => (
@@ -93,7 +103,7 @@ export default async function ProjectPage({
             </div>
           )}
 
-          {(project.vetoReason || project.aiFlagNote) && (
+          {(project.vetoReason || project.aiFlagNote) && user && (
             <div className="mt-4 space-y-2">
               {project.vetoReason && (
                 <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">
@@ -186,15 +196,17 @@ export default async function ProjectPage({
             )}
           </div>
 
-          <div className="mt-8">
-            <div className="mb-3 flex items-center justify-between gap-3">
-              <h2 className="font-display text-xl font-semibold text-sky-950">
-                Ship checks
-              </h2>
-              <RevalidateButton projectId={project.id} />
+          {canSeeChecks && (
+            <div className="mt-8">
+              <div className="mb-3 flex items-center justify-between gap-3">
+                <h2 className="font-display text-xl font-semibold text-sky-950">
+                  Ship checks
+                </h2>
+                <RevalidateButton projectId={project.id} />
+              </div>
+              <CheckDetails checks={project.checks} />
             </div>
-            <CheckDetails checks={project.checks} />
-          </div>
+          )}
 
           <div className="mt-8">
             <h2 className="font-display text-xl font-semibold text-sky-950">
@@ -203,16 +215,19 @@ export default async function ProjectPage({
             <ul className="mt-3 space-y-1 text-sm text-sky-900/75">
               {members.map((m) => (
                 <li key={m.id}>
-                  {m.name} · {m.email}
+                  {m.name}
+                  {user ? ` · ${m.email}` : ""}
                 </li>
               ))}
               {project.memberNames.map((name) => (
                 <li key={name}>{name} · listed on write-up</li>
               ))}
             </ul>
-            <p className="mt-3 text-xs text-sky-700/60">
-              Join code: <span className="font-mono">{project.joinCode}</span>
-            </p>
+            {user && (user.role === "admin" || project.memberIds.includes(user.id)) ? (
+              <p className="mt-3 text-xs text-sky-700/60">
+                Join code: <span className="font-mono">{project.joinCode}</span>
+              </p>
+            ) : null}
           </div>
         </div>
       </main>

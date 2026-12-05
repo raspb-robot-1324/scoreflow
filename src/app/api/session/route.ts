@@ -4,7 +4,7 @@ import {
   getSessionUser,
   setSessionCookie,
 } from "@/lib/auth";
-import { getUser, getUserEvent, readDb, resetDb } from "@/lib/db";
+import { getUser, getUserEvent, readDb, resetDb, usingSupabase } from "@/lib/db";
 import { buildOrganizerChecklist } from "@/lib/scoring";
 
 export async function GET() {
@@ -13,6 +13,7 @@ export async function GET() {
   const event = user ? getUserEvent(db, user) : db.events[0];
   return NextResponse.json({
     user,
+    backend: usingSupabase() ? "supabase" : "local",
     event: event ?? null,
     events: db.events.map((e) => ({
       id: e.id,

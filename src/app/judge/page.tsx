@@ -70,6 +70,19 @@ export default function JudgePage() {
     [projects, activeId],
   );
 
+  const progress = useMemo(() => {
+    const scoredIds = new Set(
+      scores
+        .filter((s) => user?.role === "admin" || s.judgeId === user?.id)
+        .map((s) => s.projectId),
+    );
+    const done = projects.filter((p) => scoredIds.has(p.id)).length;
+    const total = projects.length;
+    const nextUnscored =
+      projects.find((p) => !scoredIds.has(p.id))?.id ?? null;
+    return { done, total, pct: total ? Math.round((done / total) * 100) : 0, nextUnscored };
+  }, [projects, scores, user?.id, user?.role]);
+
   useEffect(() => {
     if (!active) return;
     const existing = scores.find(
@@ -124,6 +137,35 @@ export default function JudgePage() {
           Peer votes are separate and always count for 1 point each.
         </p>
 
+        {!loading && projects.length > 0 && (
+          <div className="mt-6 rounded-2xl border border-sky-100 bg-white/80 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="text-sm font-medium text-sky-900">Judging progress</p>
+                <p className="text-xs text-sky-800/65">
+                  {progress.done} scored · {progress.total - progress.done} remaining
+                </p>
+              </div>
+              {progress.nextUnscored && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setActiveId(progress.nextUnscored)}
+                >
+                  Next unscored
+                </Button>
+              )}
+            </div>
+            <div className="mt-3 h-2 overflow-hidden rounded-full bg-sky-100">
+              <div
+                className="h-full rounded-full bg-sky-600 transition-all duration-500"
+                style={{ width: `${progress.pct}%` }}
+              />
+            </div>
+          </div>
+        )}
+
         {loading && <p className="mt-8 text-sky-800/70">Loading assignments…</p>}
         {error && (
           <p className="mt-6 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
@@ -164,6 +206,7 @@ export default function JudgePage() {
                   >
                     <p className="font-medium text-sky-950">{project.name}</p>
                     <p className="mt-1 text-xs text-sky-700/65">
+                      {project.boothNumber ? `Booth ${project.boothNumber} · ` : ""}
                       {done ? "Scored" : "Needs score"}
                       {project.aiFlagged ? " · AI flagged" : ""}
                       {project.vetoed ? " · Vetoed" : ""}

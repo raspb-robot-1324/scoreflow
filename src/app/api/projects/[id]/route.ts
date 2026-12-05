@@ -82,6 +82,10 @@ export async function PATCH(
       raw.websiteUrl !== undefined ? body.websiteUrl : project.websiteUrl,
     videoUrl: raw.videoUrl !== undefined ? body.videoUrl : project.videoUrl,
     imageUrl: raw.imageUrl !== undefined ? body.imageUrl : project.imageUrl,
+    imageUrls:
+      raw.imageUrls !== undefined ? body.imageUrls : (project.imageUrls ?? []),
+    boothNumber:
+      raw.boothNumber !== undefined ? body.boothNumber : project.boothNumber,
     devpostUrl:
       raw.devpostUrl !== undefined ? body.devpostUrl : project.devpostUrl,
     memberNames:

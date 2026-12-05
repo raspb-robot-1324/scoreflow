@@ -4,15 +4,15 @@ Adapted from Hack Club [Podium](https://github.com/hackclub/podium) for Brébeuf
 
 ## Roles (tracks are separate)
 
-- **Organizer (admin)** — create events, share codes, phases, rubric, assignments, veto, AI flags, CSV export
+- **Organizer (admin)** — create events, share codes, phases, rubric, assignments, booths, veto, AI flags, CSV export
 - **Participant (presenter)** — join with presenter code, submit/join team write-up, **cannot peer-vote**
 - **Voter** — join with voter code from an **unrelated track**, cast top-3 peer votes (1 pt each), **does not present**
-- **Judge** — join with judge invite code, score assigned presenting teams
+- **Judge** — join with judge invite code, score assigned presenting teams with progress tracking
 - **Unassigned** — account created but not yet in a track
 
 ## Sign-in & join
 
-- Create account / passwordless email sign-in
+- Create account / email sign-in (Supabase Auth when configured; passwordless local fallback)
 - `/join` with organizer-issued track code (`HACK` / `VOTE` / `JUDGE` style)
 - Demo persona switcher still available for testing
 - Team join codes for presenters to attach to an existing project
@@ -24,11 +24,13 @@ Adapted from Hack Club [Podium](https://github.com/hackclub/podium) for Brébeuf
 - Phases: `draft → submission → voting → judging → closed`
 - Multi-event support with active event switch
 - Organizer setup checklist
+- Booth number assignment per project
 
 ## On-platform submissions (Devpost replacement)
 
 - Title, tagline, about, inspiration, how we built it, challenges, accomplishments, what’s next
 - Tags, built-with, members, GitHub, optional website/video/image
+- Booth number + multi-image gallery uploads (Supabase Storage)
 - Optional Devpost mirror + **Devpost → Podium** importer
 - Presenters only
 
@@ -42,14 +44,26 @@ Adapted from Hack Club [Podium](https://github.com/hackclub/podium) for Brébeuf
 - **Only voters** cast peer ballots (top 3, 1 point)
 - Presenters blocked from peer voting in API + UI
 - Judges score with weighted rubric on assigned projects
+- Judge progress bar + “next unscored” shortcut
 - Leaderboard combines peer points + judge average
 - CSV export for organizers
 
-## Organizer tools
+## Public gallery & QR
 
-- Rubric editor, judge assignment, veto, AI flags
-- Track code cards + regenerate
-- Export leaderboard CSV
+- `/gallery` is public/read-only with booth sorting
+- Per-project QR codes for mobile floor judging
+- Project pages viewable without sign-in
+
+## Bilingual (FR/EN)
+
+- Locale toggle in header / hero
+- Shared message catalog for primary surfaces
+
+## Supabase
+
+- Dual-mode: Supabase when env is set, local JSON otherwise
+- Tables: profiles, events, projects, peer_ballots, judge_assignments, judge_scores
+- Storage bucket: `project-images`
 
 ## Branding & DX
 

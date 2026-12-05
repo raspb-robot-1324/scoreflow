@@ -47,6 +47,10 @@ export interface Project {
   websiteUrl?: string;
   videoUrl?: string;
   imageUrl?: string;
+  /** Extra gallery images (Supabase Storage URLs). */
+  imageUrls: string[];
+  /** Floor booth / table number for in-person judging. */
+  boothNumber?: string;
   devpostUrl?: string;
   memberNames: string[];
   memberIds: string[];

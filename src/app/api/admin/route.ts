@@ -74,6 +74,7 @@ export async function PATCH(request: Request) {
     reason?: string;
     note?: string;
     userId?: string;
+    boothNumber?: string | null;
     role?: "participant" | "voter" | "judge" | "admin" | "unassigned";
   };
 
@@ -212,6 +213,40 @@ export async function PATCH(request: Request) {
         p.aiFlagged = false;
         p.aiFlagNote = undefined;
       }
+      p.updatedAt = new Date().toISOString();
+    });
+    return NextResponse.json({
+      project: next.projects.find((p) => p.id === body.projectId),
+    });
+  }
+
+  if (body.action === "setBooth") {
+    if (!body.projectId) {
+      return NextResponse.json({ error: "projectId required" }, { status: 400 });
+    }
+    const booth = body.boothNumber?.trim() || undefined;
+    const target = db.projects.find((x) => x.id === body.projectId);
+    if (!target) {
+      return NextResponse.json({ error: "Project not found" }, { status: 404 });
+    }
+    if (booth) {
+      const clash = db.projects.find(
+        (x) =>
+          x.eventId === eventId &&
+          x.id !== target.id &&
+          x.boothNumber?.toLowerCase() === booth.toLowerCase(),
+      );
+      if (clash) {
+        return NextResponse.json(
+          { error: `Booth ${booth} already used by ${clash.name}` },
+          { status: 409 },
+        );
+      }
+    }
+    const next = await updateDb((draft) => {
+      const p = draft.projects.find((x) => x.id === body.projectId);
+      if (!p) return;
+      p.boothNumber = booth;
       p.updatedAt = new Date().toISOString();
     });
     return NextResponse.json({

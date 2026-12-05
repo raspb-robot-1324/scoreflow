@@ -9,11 +9,31 @@ Hackathon judging platform for **BrébeufHx 10.0**, adapted from [Hack Club Podi
 ## Quick start
 
 ```bash
+cp .env.example .env.local   # optional Supabase keys
 npm install
 npm run dev   # http://localhost:4310
 npm run test
 npm run lint
 ```
+
+## Supabase
+
+When `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` are set, the app uses:
+
+- **Supabase Auth** for email/password signup
+- **Postgres** for events, profiles, projects, votes, scores
+- **Storage** bucket `project-images` for gallery uploads
+
+Without those env vars, it falls back to a local JSON store in `/data`.
+
+Demo accounts (password `brebeufhx-demo`):
+
+| Role | Email |
+|---|---|
+| Admin | organizer@brebeufhackathon.com |
+| Judge | camille@brebeufhackathon.com |
+| Voter | riley.voter@example.com |
+| Presenter | maya@example.com |
 
 ## How people get in
 
@@ -24,6 +44,11 @@ npm run lint
    - Voter code (demo: `BHX-VOTE`) — peer vote only
    - Judge code (demo: `BHX-JUDGE`) — rubric scoring
 4. Presenters create/join a team write-up. Voters open **Peer vote** when the phase allows.
+5. Public **Gallery** (`/gallery`) shows booth numbers + QR codes for mobile judging.
+
+## Bilingual UI
+
+Toggle **EN / FR** in the header. Copy covers nav, home, gallery, and judge progress labels.
 
 ## Scripts
 

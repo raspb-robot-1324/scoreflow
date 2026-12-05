@@ -43,6 +43,7 @@ export default function AdminPage() {
   const [projectId, setProjectId] = useState("");
   const [vetoReason, setVetoReason] = useState("");
   const [aiNote, setAiNote] = useState("");
+  const [boothNumber, setBoothNumber] = useState("");
   const [newEventName, setNewEventName] = useState("");
   const [newEventDescription, setNewEventDescription] = useState("");
   const [message, setMessage] = useState<string | null>(null);
@@ -525,6 +526,58 @@ export default function AdminPage() {
                     </li>
                   );
                 })}
+              </ul>
+            </section>
+
+            <section className="bhx-panel p-5 md:p-6">
+              <h2 className="font-display text-xl font-semibold text-sky-950">
+                Booth numbers
+              </h2>
+              <p className="mt-1 text-sm text-sky-800/70">
+                Assign floor booths so judges can scan QR codes on /gallery.
+              </p>
+              <div className="mt-4 flex flex-wrap items-end gap-3">
+                <div>
+                  <Label>Booth for selected project</Label>
+                  <Input
+                    className="mt-1 w-32"
+                    value={boothNumber}
+                    onChange={(e) => setBoothNumber(e.target.value)}
+                    placeholder="A12"
+                  />
+                </div>
+                <Button
+                  className="bg-sky-700 text-white hover:bg-sky-800"
+                  onClick={() =>
+                    adminAction({
+                      action: "setBooth",
+                      projectId,
+                      boothNumber,
+                    })
+                      .then(() => setMessage(`Booth saved for selected project.`))
+                      .catch((e) => setError(e.message))
+                  }
+                >
+                  Save booth
+                </Button>
+              </div>
+              <ul className="mt-4 grid gap-2 text-sm text-sky-900/75 sm:grid-cols-2">
+                {projects.map((p) => (
+                  <li key={p.id}>
+                    <button
+                      type="button"
+                      className="text-left hover:text-sky-700"
+                      onClick={() => {
+                        setProjectId(p.id);
+                        setBoothNumber(p.boothNumber || "");
+                      }}
+                    >
+                      <span className="font-medium">{p.name}</span>
+                      {" · "}
+                      {p.boothNumber ? `Booth ${p.boothNumber}` : "No booth"}
+                    </button>
+                  </li>
+                ))}
               </ul>
             </section>
 

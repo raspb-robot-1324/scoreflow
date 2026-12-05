@@ -55,8 +55,7 @@ export default async function EditProjectPage({
           Edit submission
         </h1>
         <p className="mt-2 text-sky-900/70">
-          Update your on-platform write-up. Optional Devpost import can refill
-          empty fields from an external page.
+          Update your project write-up. Judges and voters use this page.
         </p>
         <div className="bhx-panel mt-6 p-5 md:p-6">
           <SubmissionForm mode="edit" project={project} />

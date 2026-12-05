@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import type { DevpostImportPayload, Project } from "@/lib/types";
+import type { Project } from "@/lib/types";
 
 type FormState = {
   name: string;
@@ -26,7 +26,6 @@ type FormState = {
   imageUrls: string;
   boothNumber: string;
   memberNames: string;
-  devpostUrl: string;
 };
 
 function fromProject(project?: Project | null): FormState {
@@ -48,42 +47,6 @@ function fromProject(project?: Project | null): FormState {
     imageUrls: (project?.imageUrls ?? []).join(", "),
     boothNumber: project?.boothNumber ?? "",
     memberNames: (project?.memberNames ?? []).join(", "),
-    devpostUrl: project?.devpostUrl ?? "",
-  };
-}
-
-function applyImport(prev: FormState, payload: DevpostImportPayload): FormState {
-  return {
-    name: payload.name || prev.name,
-    tagline: payload.tagline || prev.tagline,
-    description: payload.description || prev.description,
-    inspiration: payload.inspiration || prev.inspiration,
-    howWeBuilt: payload.howWeBuilt || prev.howWeBuilt,
-    challenges: payload.challenges || prev.challenges,
-    accomplishments: payload.accomplishments || prev.accomplishments,
-    whatsNext: payload.whatsNext || prev.whatsNext,
-    tags: (payload.tags?.length ? payload.tags : prev.tags.split(","))
-      .filter(Boolean)
-      .join(", "),
-    builtWith: (
-      payload.builtWith?.length ? payload.builtWith : prev.builtWith.split(",")
-    )
-      .filter(Boolean)
-      .join(", "),
-    githubUrl: payload.githubUrl || prev.githubUrl,
-    websiteUrl: payload.websiteUrl || prev.websiteUrl,
-    videoUrl: payload.videoUrl || prev.videoUrl,
-    imageUrl: payload.imageUrl || prev.imageUrl,
-    imageUrls: prev.imageUrls,
-    boothNumber: prev.boothNumber,
-    memberNames: (
-      payload.memberNames?.length
-        ? payload.memberNames
-        : prev.memberNames.split(",")
-    )
-      .filter(Boolean)
-      .join(", "),
-    devpostUrl: payload.devpostUrl || prev.devpostUrl,
   };
 }
 
@@ -96,12 +59,9 @@ export function SubmissionForm({
 }) {
   const router = useRouter();
   const [form, setForm] = useState<FormState>(() => fromProject(project));
-  const [importUrl, setImportUrl] = useState(project?.devpostUrl || "");
   const [busy, setBusy] = useState(false);
-  const [importing, setImporting] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [warnings, setWarnings] = useState<string[]>([]);
   const [uploading, setUploading] = useState(false);
 
   function update<K extends keyof FormState>(key: K, value: FormState[K]) {
@@ -138,39 +98,6 @@ export function SubmissionForm({
     }
   }
 
-  async function importDevpost() {
-    setImporting(true);
-    setError(null);
-    setMessage(null);
-    setWarnings([]);
-    try {
-      const res = await fetch("/api/import/devpost", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url: importUrl }),
-      });
-      const data = await res.json();
-      if (data.import) {
-        setForm((prev) => applyImport(prev, data.import));
-        setWarnings(data.import.warnings || []);
-      } else if (data.url) {
-        setForm((prev) => ({ ...prev, devpostUrl: data.url }));
-      }
-      if (data.blocked) {
-        setMessage(data.message || "Devpost blocked auto-import. Mirror URL saved — fill the write-up manually.");
-        return;
-      }
-      if (!res.ok) throw new Error(data.error || "Import failed");
-      setMessage(
-        "Imported what we could from Devpost. Review every field before saving — this write-up is the source of truth.",
-      );
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Import failed");
-    } finally {
-      setImporting(false);
-    }
-  }
-
   async function save() {
     setBusy(true);
     setError(null);
@@ -193,7 +120,6 @@ export function SubmissionForm({
       imageUrls: form.imageUrls,
       boothNumber: form.boothNumber || null,
       memberNames: form.memberNames,
-      devpostUrl: form.devpostUrl || null,
       revalidate: true,
     };
 
@@ -220,39 +146,6 @@ export function SubmissionForm({
 
   return (
     <div className="space-y-8">
-      <section className="rounded-2xl border border-sky-200 bg-sky-50/70 p-4 md:p-5">
-        <h2 className="font-display text-lg font-semibold text-sky-950">
-          Optional: import from Devpost
-        </h2>
-        <p className="mt-1 text-sm text-sky-800/75">
-          Paste a Devpost software URL to try auto-fill. If Devpost blocks the
-          scrape, we still save the link as a mirror — fill the write-up here
-          (this page is what judges use).
-        </p>
-        <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-          <Input
-            value={importUrl}
-            onChange={(e) => setImportUrl(e.target.value)}
-            placeholder="https://devpost.com/software/my-project"
-          />
-          <Button
-            type="button"
-            variant="outline"
-            disabled={importing || !importUrl.trim()}
-            onClick={importDevpost}
-          >
-            {importing ? "Importing…" : "Convert Devpost → Podium"}
-          </Button>
-        </div>
-        {warnings.length > 0 && (
-          <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-amber-900">
-            {warnings.map((w) => (
-              <li key={w}>{w}</li>
-            ))}
-          </ul>
-        )}
-      </section>
-
       <div className="grid gap-5 md:grid-cols-2">
         <Field label="Project title *" htmlFor="name">
           <Input
@@ -414,14 +307,6 @@ export function SubmissionForm({
             value={form.memberNames}
             onChange={(e) => update("memberNames", e.target.value)}
             placeholder="People not yet signed in"
-          />
-        </Field>
-        <Field label="Devpost URL (optional mirror)" htmlFor="devpostUrl">
-          <Input
-            id="devpostUrl"
-            value={form.devpostUrl}
-            onChange={(e) => update("devpostUrl", e.target.value)}
-            placeholder="Only if you also published on Devpost"
           />
         </Field>
       </div>

@@ -203,35 +203,30 @@ export function createSeedDatabase(): AppDatabase {
       submission: pass("On-platform submission looks complete."),
       website: pass("Website is publicly reachable."),
       ci: pass("CI/lint signals look healthy (demo)."),
-      devpost: skipped("No Devpost URL — on-platform submission is the source of truth."),
     },
     {
       github: pass("GitHub repo facebook/react is public and reachable."),
       submission: pass("On-platform submission looks complete."),
       website: pass("Website is publicly reachable."),
       ci: warn("No Actions runs found, but lint config detected."),
-      devpost: skipped("No Devpost URL — on-platform submission is the source of truth."),
     },
     {
       github: pass("GitHub repo tailwindlabs/tailwindcss is public."),
       submission: pass("On-platform submission looks complete."),
       website: skipped("No website URL provided — skipped deploy check."),
       ci: pass("CI workflows detected."),
-      devpost: skipped("No Devpost URL — on-platform submission is the source of truth."),
     },
     {
       github: pass("GitHub repo hackclub/podium is public and reachable."),
       submission: pass("On-platform submission looks complete."),
       website: pass("Website is publicly reachable."),
       ci: warn("Encourage teams to add lint/tests."),
-      devpost: skipped("No Devpost URL — on-platform submission is the source of truth."),
     },
     {
       github: pass("GitHub repo shadcn-ui/ui is public and reachable."),
       submission: pass("On-platform submission looks complete."),
       website: pass("Website is publicly reachable."),
       ci: pass("CI/lint signals look healthy."),
-      devpost: skipped("No Devpost URL — on-platform submission is the source of truth."),
     },
     {
       github: fail("Repository was not found. Make sure it is public."),
@@ -240,7 +235,6 @@ export function createSeedDatabase(): AppDatabase {
       ),
       website: fail("Website URL points to localhost."),
       ci: fail("Invalid GitHub URL for CI check."),
-      devpost: skipped("No Devpost URL — on-platform submission is the source of truth."),
     },
   ];
 

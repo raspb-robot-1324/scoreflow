@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { isGitHubUrl, parseGitHubUrl } from "./github";
-import { isDevpostUrl } from "./devpost";
 import { isLikelyLocalhost } from "./website";
 import { validateSubmissionCompleteness } from "./submission";
 import {
@@ -48,11 +47,6 @@ describe("URL validators", () => {
       repo: "podium",
     });
     expect(isGitHubUrl("https://gitlab.com/x/y")).toBe(false);
-  });
-
-  it("validates Devpost software URLs", () => {
-    expect(isDevpostUrl("https://devpost.com/software/my-cool-app")).toBe(true);
-    expect(isDevpostUrl("https://example.com")).toBe(false);
   });
 
   it("detects localhost websites", () => {

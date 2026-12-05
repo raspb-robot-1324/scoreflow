@@ -267,11 +267,6 @@ export default function JudgePage() {
                       Video
                     </a>
                   )}
-                  {active.devpostUrl && (
-                    <a className="text-sky-700 hover:underline" href={active.devpostUrl} target="_blank" rel="noreferrer">
-                      Devpost
-                    </a>
-                  )}
                   <Link className="text-sky-700 hover:underline" href={`/projects/${active.id}`}>
                     {t("judge.fullWriteup")}
                   </Link>

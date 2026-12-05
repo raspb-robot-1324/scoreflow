@@ -15,7 +15,6 @@ export type ProjectInput = Partial<{
   imageUrl: string | null;
   imageUrls: string[] | string | null;
   boothNumber: string | null;
-  devpostUrl: string | null;
   memberNames: string[] | string | null;
 }>;
 
@@ -56,7 +55,6 @@ export function normalizeProjectInput(body: ProjectInput) {
     imageUrl: optionalUrl(body.imageUrl),
     imageUrls: list(body.imageUrls),
     boothNumber: body.boothNumber?.trim() || undefined,
-    devpostUrl: optionalUrl(body.devpostUrl),
     memberNames: list(body.memberNames),
   };
 }

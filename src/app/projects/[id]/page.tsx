@@ -166,7 +166,7 @@ export default async function ProjectPage({
             ))}
           </div>
 
-          <div className="mt-6 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-6 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
             <a
               href={project.githubUrl}
               target="_blank"
@@ -205,23 +205,6 @@ export default async function ProjectPage({
                 <p className="font-medium">Video</p>
                 <p className="mt-1 truncate text-xs text-sky-700/70">
                   {project.videoUrl}
-                </p>
-              </a>
-            ) : (
-              <div className="rounded-xl border border-dashed border-sky-200 px-3 py-3 text-sky-700/60">
-                —
-              </div>
-            )}
-            {project.devpostUrl ? (
-              <a
-                href={project.devpostUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="rounded-xl border border-sky-200 bg-sky-50/70 px-3 py-3 text-sky-900 hover:border-sky-400"
-              >
-                <p className="font-medium">Devpost</p>
-                <p className="mt-1 truncate text-xs text-sky-700/70">
-                  {project.devpostUrl}
                 </p>
               </a>
             ) : (

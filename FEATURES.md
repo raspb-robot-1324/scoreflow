@@ -26,17 +26,16 @@ Adapted from Hack Club [Podium](https://github.com/hackclub/podium) for Brébeuf
 - Organizer setup checklist
 - Booth number assignment per project
 
-## On-platform submissions (Devpost replacement)
+## On-platform submissions
 
 - Title, tagline, about, inspiration, how we built it, challenges, accomplishments, what’s next
 - Tags, built-with, members, GitHub, optional website/video/image
 - Booth number + multi-image gallery uploads (Supabase Storage)
-- Optional Devpost mirror + **Devpost → Podium** importer
 - Presenters only
 
 ## Ship checks
 
-- GitHub, write-up completeness, website deploy, CI/lint, optional Devpost
+- GitHub, write-up completeness, website deploy, CI/lint
 - Manual re-run on project pages
 
 ## Voting & judging

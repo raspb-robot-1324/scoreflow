@@ -127,7 +127,7 @@ export const messages = {
 
     "submit.title": "Submit your project",
     "submit.blurb":
-      "Presenting track only. Fill the Devpost-style write-up here. Peer voting is done by a different track.",
+      "Presenting track only. Fill your project write-up here. Peer voting is done by a different track.",
     "submit.joinExisting": "Or join an existing team",
     "submit.phaseClosed": "Event phase is",
     "submit.phaseClosed2": "Submissions may be closed.",

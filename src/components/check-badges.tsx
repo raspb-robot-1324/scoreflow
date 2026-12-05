@@ -7,7 +7,6 @@ const labels: Record<keyof ProjectChecks, string> = {
   submission: "Write-up",
   website: "Website",
   ci: "CI / Lint",
-  devpost: "Devpost",
 };
 
 function tone(status: CheckResult["status"]) {
@@ -32,14 +31,15 @@ export function CheckBadges({
   checks: ProjectChecks;
   compact?: boolean;
 }) {
-  const keys = (
-    Object.keys(labels) as Array<keyof ProjectChecks>
-  ).filter((key) => !(compact && key === "devpost" && checks.devpost.status === "skipped"));
+  const keys = Object.keys(labels) as Array<keyof ProjectChecks>;
 
   return (
     <div className={cn("flex flex-wrap gap-2", compact && "gap-1.5")}>
       {keys.map((key) => {
-        const check = checks[key];
+        const check = checks[key] ?? {
+          status: "pending" as const,
+          message: "Not checked yet.",
+        };
         return (
           <Badge
             key={key}
@@ -62,7 +62,10 @@ export function CheckDetails({ checks }: { checks: ProjectChecks }) {
   return (
     <ul className="space-y-3">
       {(Object.keys(labels) as Array<keyof ProjectChecks>).map((key) => {
-        const check = checks[key];
+        const check = checks[key] ?? {
+          status: "pending" as const,
+          message: "Not checked yet.",
+        };
         return (
           <li
             key={key}

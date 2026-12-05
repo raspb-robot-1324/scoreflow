@@ -16,7 +16,6 @@ export interface ProjectChecks {
   submission: CheckResult;
   website: CheckResult;
   ci: CheckResult;
-  devpost: CheckResult;
 }
 
 export interface User {
@@ -51,7 +50,6 @@ export interface Project {
   imageUrls: string[];
   /** Floor booth / table number for in-person judging. */
   boothNumber?: string;
-  devpostUrl?: string;
   memberNames: string[];
   memberIds: string[];
   joinCode: string;
@@ -151,26 +149,6 @@ export interface SessionUser {
   viewAs?: Role;
   eventId?: string;
   projectId?: string;
-}
-
-export interface DevpostImportPayload {
-  name?: string;
-  tagline?: string;
-  description?: string;
-  inspiration?: string;
-  howWeBuilt?: string;
-  challenges?: string;
-  accomplishments?: string;
-  whatsNext?: string;
-  tags?: string[];
-  builtWith?: string[];
-  githubUrl?: string;
-  websiteUrl?: string;
-  videoUrl?: string;
-  imageUrl?: string;
-  memberNames?: string[];
-  devpostUrl: string;
-  warnings: string[];
 }
 
 export interface OrganizerChecklist {

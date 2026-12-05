@@ -94,8 +94,6 @@ export async function PATCH(
       raw.imageUrls !== undefined ? body.imageUrls : (project.imageUrls ?? []),
     boothNumber:
       raw.boothNumber !== undefined ? body.boothNumber : project.boothNumber,
-    devpostUrl:
-      raw.devpostUrl !== undefined ? body.devpostUrl : project.devpostUrl,
     memberNames:
       raw.memberNames !== undefined ? body.memberNames : project.memberNames,
     memberIds: project.memberIds,
@@ -105,7 +103,6 @@ export async function PATCH(
     revalidate ||
     merged.githubUrl !== project.githubUrl ||
     merged.websiteUrl !== project.websiteUrl ||
-    merged.devpostUrl !== project.devpostUrl ||
     merged.name !== project.name ||
     merged.description !== project.description ||
     merged.inspiration !== project.inspiration ||

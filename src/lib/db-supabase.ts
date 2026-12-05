@@ -14,6 +14,17 @@ import type {
   User,
 } from "./types";
 
+function normalizeChecks(raw: ProjectChecks | null | undefined): ProjectChecks {
+  const base = emptyChecks();
+  if (!raw) return base;
+  return {
+    github: raw.github ?? base.github,
+    submission: raw.submission ?? base.submission,
+    website: raw.website ?? base.website,
+    ci: raw.ci ?? base.ci,
+  };
+}
+
 type EventRow = {
   id: string;
   name: string;
@@ -124,11 +135,10 @@ function mapProject(row: ProjectRow): Project {
     imageUrl: row.image_url ?? undefined,
     imageUrls: row.image_urls ?? [],
     boothNumber: row.booth_number ?? undefined,
-    devpostUrl: row.devpost_url ?? undefined,
     memberNames: row.member_names ?? [],
     memberIds: row.member_ids ?? [],
     joinCode: row.join_code,
-    checks: row.checks ?? emptyChecks(),
+    checks: normalizeChecks(row.checks),
     vetoed: row.vetoed,
     vetoReason: row.veto_reason ?? undefined,
     aiFlagged: row.ai_flagged,
@@ -289,7 +299,7 @@ export async function writeSupabaseDb(db: AppDatabase): Promise<void> {
         image_url: p.imageUrl ?? null,
         image_urls: p.imageUrls ?? [],
         booth_number: p.boothNumber ?? null,
-        devpost_url: p.devpostUrl ?? null,
+        devpost_url: null,
         member_names: p.memberNames,
         member_ids: p.memberIds,
         join_code: p.joinCode,

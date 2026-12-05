@@ -17,10 +17,7 @@ export type SubmissionFields = Pick<
   | "memberNames"
 >;
 
-/**
- * On-platform "Devpost replacement" completeness check.
- * Teams must ship their write-up here even if they also keep a Devpost page.
- */
+/** Completeness check for on-platform project write-ups. */
 export function validateSubmissionCompleteness(
   project: SubmissionFields,
 ): CheckResult {

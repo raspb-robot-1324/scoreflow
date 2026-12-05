@@ -2,7 +2,7 @@
 
 Hackathon judging platform for **BrébeufHx 10.0**, adapted from [Hack Club Podium](https://github.com/hackclub/podium).
 
-**Presenters** submit Devpost-style write-ups on this site.  
+**Presenters** submit project write-ups on this site.  
 **Voters** are a **separate unrelated track** and cast top-3 peer votes (1 point each).  
 **Judges** score with an organizer rubric. Presenters do **not** peer-vote.
 

@@ -235,18 +235,34 @@ export default function AdminPage() {
               Setup checklist
             </h2>
             <ul className="mt-3 grid gap-2 sm:grid-cols-2">
-              {Object.entries(checklist).map(([key, ok]) => (
-                <li
-                  key={key}
-                  className={`rounded-lg border px-3 py-2 text-sm ${
-                    ok
-                      ? "border-emerald-200 bg-emerald-50 text-emerald-900"
-                      : "border-amber-200 bg-amber-50 text-amber-900"
-                  }`}
-                >
-                  {ok ? "✓" : "○"} {key}
-                </li>
-              ))}
+              {(
+                [
+                  ["hasEvent", "Event created"],
+                  ["eventNamed", "Event named"],
+                  ["codesReady", "Track codes ready"],
+                  ["hasParticipants", "Presenters joined"],
+                  ["hasVoters", "Voters joined"],
+                  ["hasJudges", "Judges joined"],
+                  ["hasProjects", "Projects submitted"],
+                  ["hasAssignments", "Judges assigned"],
+                  ["rubricReady", "Rubric configured"],
+                  ["phaseOpen", "Phase is open (not draft/closed)"],
+                ] as const
+              ).map(([key, label]) => {
+                const ok = checklist[key];
+                return (
+                  <li
+                    key={key}
+                    className={`rounded-lg border px-3 py-2 text-sm ${
+                      ok
+                        ? "border-emerald-200 bg-emerald-50 text-emerald-900"
+                        : "border-amber-200 bg-amber-50 text-amber-900"
+                    }`}
+                  >
+                    {ok ? "✓" : "○"} {label}
+                  </li>
+                );
+              })}
             </ul>
           </section>
         )}

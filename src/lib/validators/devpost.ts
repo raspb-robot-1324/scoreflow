@@ -42,12 +42,21 @@ export async function validateDevpost(
       method: "GET",
       redirect: "follow",
       headers: {
-        "User-Agent": "BrebeufHx-Judging/1.0",
-        Accept: "text/html",
+        "User-Agent":
+          "Mozilla/5.0 (compatible; BrebeufHxJudging/1.0; +https://brebeufhx.ca)",
+        Accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8",
       },
       signal: controller.signal,
     });
     clearTimeout(timer);
+
+    const html = await response.text();
+    const lower = html.toLowerCase();
+    const challenge =
+      response.status === 403 ||
+      lower.includes("just a moment") ||
+      lower.includes("cf-browser-verification") ||
+      (lower.includes("cloudflare") && lower.includes("challenge"));
 
     if (response.status === 404) {
       return {
@@ -55,15 +64,14 @@ export async function validateDevpost(
         message: "Devpost project page was not found (404).",
       };
     }
-    if (!response.ok) {
+    if (challenge || !response.ok) {
       return {
         status: "warn",
-        message: `Devpost returned HTTP ${response.status}. Page may still be valid.`,
+        message:
+          "Could not verify Devpost from the server (bot protection). URL format looks fine — optional mirror only.",
       };
     }
 
-    const html = await response.text();
-    const lower = html.toLowerCase();
     const looksLikeProject =
       lower.includes("software") ||
       lower.includes("built with") ||

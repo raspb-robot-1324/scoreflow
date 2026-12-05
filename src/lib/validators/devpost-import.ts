@@ -1,6 +1,22 @@
 import { isDevpostUrl } from "./devpost";
 import type { DevpostImportPayload } from "../types";
 
+export class DevpostImportError extends Error {
+  code: "invalid_url" | "blocked" | "not_found" | "fetch_failed";
+  url?: string;
+
+  constructor(
+    message: string,
+    code: DevpostImportError["code"],
+    url?: string,
+  ) {
+    super(message);
+    this.name = "DevpostImportError";
+    this.code = code;
+    this.url = url;
+  }
+}
+
 function decodeEntities(text: string): string {
   return text
     .replace(/&amp;/g, "&")
@@ -61,6 +77,19 @@ function unique(values: string[]): string[] {
   return [...new Set(values.map((v) => v.trim()).filter(Boolean))];
 }
 
+function looksLikeChallengePage(html: string, status: number): boolean {
+  const lower = html.toLowerCase();
+  return (
+    status === 403 ||
+    status === 503 ||
+    lower.includes("just a moment") ||
+    lower.includes("cf-browser-verification") ||
+    lower.includes("attention required") ||
+    lower.includes("enable javascript and cookies") ||
+    (lower.includes("cloudflare") && lower.includes("challenge"))
+  );
+}
+
 /**
  * Fetch a Devpost software page and convert what we can into an on-platform
  * BrébeufHx / Podium submission draft.
@@ -73,8 +102,9 @@ export async function importFromDevpost(
   const warnings: string[] = [];
 
   if (!isDevpostUrl(trimmed)) {
-    throw new Error(
+    throw new DevpostImportError(
       "Provide a Devpost software URL (https://devpost.com/software/...).",
+      "invalid_url",
     );
   }
 
@@ -86,16 +116,38 @@ export async function importFromDevpost(
   try {
     const response = await fetch(normalized, {
       headers: {
-        "User-Agent": "BrebeufHx-Judging/1.0",
-        Accept: "text/html",
+        "User-Agent":
+          "Mozilla/5.0 (compatible; BrebeufHxJudging/1.0; +https://brebeufhx.ca)",
+        Accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8",
+        "Accept-Language": "en-US,en;q=0.9,fr;q=0.8",
       },
       signal: controller.signal,
       redirect: "follow",
     });
-    if (!response.ok) {
-      throw new Error(`Devpost returned HTTP ${response.status}`);
-    }
     html = await response.text();
+
+    if (response.status === 404) {
+      throw new DevpostImportError(
+        "That Devpost project page was not found. Check the URL.",
+        "not_found",
+        normalized,
+      );
+    }
+
+    if (looksLikeChallengePage(html, response.status) || !response.ok) {
+      throw new DevpostImportError(
+        "Devpost blocked automatic import (bot protection). Your link is still fine — paste it as the optional mirror below and fill the write-up manually.",
+        "blocked",
+        normalized,
+      );
+    }
+  } catch (err) {
+    if (err instanceof DevpostImportError) throw err;
+    throw new DevpostImportError(
+      "Could not reach Devpost to import. Keep the link as a mirror and fill the write-up manually.",
+      "fetch_failed",
+      normalized,
+    );
   } finally {
     clearTimeout(timer);
   }
@@ -116,16 +168,14 @@ export async function importFromDevpost(
     sectionByHeading(html, "What it does") ||
     sectionByHeading(html, "How we built it");
   const challenges = sectionByHeading(html, "Challenges we ran into");
-  const accomplishments = sectionByHeading(html, "Accomplishments that we're proud of")
-    || sectionByHeading(html, "Accomplishments that we’re proud of");
-  const whatsNext = sectionByHeading(html, "What's next for")
-    || sectionByHeading(html, "What’s next");
+  const accomplishments =
+    sectionByHeading(html, "Accomplishments that we're proud of") ||
+    sectionByHeading(html, "Accomplishments that we’re proud of");
+  const whatsNext =
+    sectionByHeading(html, "What's next for") ||
+    sectionByHeading(html, "What’s next");
 
-  // Fallback long description from software description block
-  let description =
-    sectionByHeading(html, "Inspiration") ||
-    tagline ||
-    undefined;
+  let description = sectionByHeading(html, "Inspiration") || tagline || undefined;
   const aboutBlock = html.match(
     /class=["'][^"']*app-description[^"']*["'][^>]*>([\s\S]*?)<\/div>/i,
   );
@@ -134,7 +184,9 @@ export async function importFromDevpost(
   }
 
   const githubMatches = [
-    ...html.matchAll(/https?:\/\/(?:www\.)?github\.com\/[a-zA-Z0-9\-_.]+\/[a-zA-Z0-9\-_.]+/gi),
+    ...html.matchAll(
+      /https?:\/\/(?:www\.)?github\.com\/[a-zA-Z0-9\-_.]+\/[a-zA-Z0-9\-_.]+/gi,
+    ),
   ].map((m) => m[0].replace(/[)"'>\s]+$/, ""));
   const githubUrl = unique(githubMatches)[0];
 
@@ -148,13 +200,14 @@ export async function importFromDevpost(
   const videoMatch =
     html.match(
       /(?:https?:\/\/(?:www\.)?(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/)[\w\-]+)/i,
-    ) ||
-    html.match(/(?:https?:\/\/(?:www\.)?vimeo\.com\/\d+)/i);
+    ) || html.match(/(?:https?:\/\/(?:www\.)?vimeo\.com\/\d+)/i);
   const videoUrl = videoMatch?.[0];
 
   const imageUrl =
     metaContent(html, "og:image") ||
-    html.match(/<img[^>]+class=["'][^"']*software-banner[^"']*["'][^>]+src=["']([^"']+)["']/i)?.[1];
+    html.match(
+      /<img[^>]+class=["'][^"']*software-banner[^"']*["'][^>]+src=["']([^"']+)["']/i,
+    )?.[1];
 
   const builtWith = unique(
     [...html.matchAll(/built[- ]with[^<]*<\/[^>]+>([\s\S]*?)(?:<\/ul>|<\/div>)/gi)].flatMap(
@@ -177,9 +230,11 @@ export async function importFromDevpost(
   ).slice(0, 15);
 
   const memberNames = unique(
-    [...html.matchAll(/class=["'][^"']*user-profile-link[^"']*["'][^>]*>([^<]+)</gi)].map(
-      (m) => stripTags(m[1]),
-    ),
+    [
+      ...html.matchAll(
+        /class=["'][^"']*user-profile-link[^"']*["'][^>]*>([^<]+)</gi,
+      ),
+    ].map((m) => stripTags(m[1])),
   ).slice(0, 8);
 
   if (!name) warnings.push("Could not detect project title.");
@@ -190,7 +245,7 @@ export async function importFromDevpost(
   }
   if (!inspiration && !howWeBuilt) {
     warnings.push(
-      "Story sections were sparse — flesh out inspiration / how we built it on Podium.",
+      "Story sections were sparse — flesh out inspiration / how we built it here.",
     );
   }
 

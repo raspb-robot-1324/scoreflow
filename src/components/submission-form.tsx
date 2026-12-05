@@ -150,11 +150,19 @@ export function SubmissionForm({
         body: JSON.stringify({ url: importUrl }),
       });
       const data = await res.json();
+      if (data.import) {
+        setForm((prev) => applyImport(prev, data.import));
+        setWarnings(data.import.warnings || []);
+      } else if (data.url) {
+        setForm((prev) => ({ ...prev, devpostUrl: data.url }));
+      }
+      if (data.blocked) {
+        setMessage(data.message || "Devpost blocked auto-import. Mirror URL saved — fill the write-up manually.");
+        return;
+      }
       if (!res.ok) throw new Error(data.error || "Import failed");
-      setForm((prev) => applyImport(prev, data.import));
-      setWarnings(data.import.warnings || []);
       setMessage(
-        "Imported what we could from Devpost. Review every field before saving — Podium is the source of truth.",
+        "Imported what we could from Devpost. Review every field before saving — this write-up is the source of truth.",
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Import failed");
@@ -217,9 +225,9 @@ export function SubmissionForm({
           Optional: import from Devpost
         </h2>
         <p className="mt-1 text-sm text-sky-800/75">
-          Teams can still keep a Devpost page, but the write-up here is what
-          judges use. Paste a Devpost software URL to auto-fill fields, then
-          edit them on Podium.
+          Paste a Devpost software URL to try auto-fill. If Devpost blocks the
+          scrape, we still save the link as a mirror — fill the write-up here
+          (this page is what judges use).
         </p>
         <div className="mt-3 flex flex-col gap-2 sm:flex-row">
           <Input

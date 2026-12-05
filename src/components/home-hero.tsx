@@ -95,7 +95,7 @@ export function HomeHero({
               <>
                 {eventName} · phase{" "}
                 <span className="font-semibold capitalize">{phase}</span>
-                {" · "}demo codes HACK / VOTE / JUDGE on /join
+                {" · "}join with your track code on /join
               </>
             ) : (
               "Organizers create the event from the admin console."

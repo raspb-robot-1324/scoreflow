@@ -43,3 +43,6 @@ next-env.d.ts
 # local demo database
 /data/store.json
 /data/*.tmp
+
+# local screenshots
+brebeufhx-*.png

@@ -3,22 +3,30 @@ import { getSessionUser } from "@/lib/auth";
 import { getProject, readDb, updateDb } from "@/lib/db";
 import { runProjectChecks } from "@/lib/run-checks";
 import { normalizeProjectInput } from "@/lib/project-fields";
+import { sanitizeProjectForViewer } from "@/lib/sanitize-project";
+import { canSeeModeration } from "@/lib/visibility";
 
 export async function GET(
   _request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
   const { id } = await context.params;
+  const user = await getSessionUser();
   const db = await readDb();
   const project = getProject(db, id);
   if (!project) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
   const members = db.users.filter((u) => project.memberIds.includes(u.id));
-  const assignments = db.assignments.filter((a) => a.projectId === id);
-  const judgeScores = db.judgeScores.filter((s) => s.projectId === id);
+  const showModeration = canSeeModeration(user);
+  const assignments = showModeration
+    ? db.assignments.filter((a) => a.projectId === id)
+    : [];
+  const judgeScores = showModeration
+    ? db.judgeScores.filter((s) => s.projectId === id)
+    : [];
   return NextResponse.json({
-    project,
+    project: sanitizeProjectForViewer(project, user),
     members,
     assignments,
     judgeScores,

@@ -7,6 +7,7 @@ import { ProjectMedia } from "@/components/project-media";
 import { Badge } from "@/components/ui/badge";
 import { getSessionUser } from "@/lib/auth";
 import { getEvent, getProject, readDb } from "@/lib/db";
+import { canSeeModeration } from "@/lib/visibility";
 
 export default async function ProjectPage({
   params,
@@ -25,7 +26,7 @@ export default async function ProjectPage({
     !!user &&
     (user.role === "admin" ||
       (project.memberIds.includes(user.id) && event?.phase === "submission"));
-  const canSeeChecks = !!user;
+  const showModeration = canSeeModeration(user);
 
   const sections = [
     { title: "About", body: project.description },
@@ -80,14 +81,16 @@ export default async function ProjectPage({
               </h1>
               <p className="mt-1 text-sky-800/75">{project.tagline}</p>
             </div>
-            <div className="flex flex-wrap gap-2">
-              {project.vetoed && (
-                <Badge className="bg-rose-600 text-white">Vetoed</Badge>
-              )}
-              {project.aiFlagged && (
-                <Badge className="bg-amber-500 text-white">AI flagged</Badge>
-              )}
-            </div>
+            {showModeration ? (
+              <div className="flex flex-wrap gap-2">
+                {project.vetoed && (
+                  <Badge className="bg-rose-600 text-white">Vetoed</Badge>
+                )}
+                {project.aiFlagged && (
+                  <Badge className="bg-amber-500 text-white">AI flagged</Badge>
+                )}
+              </div>
+            ) : null}
           </div>
 
           <ProjectMedia
@@ -121,7 +124,7 @@ export default async function ProjectPage({
             </div>
           )}
 
-          {(project.vetoReason || project.aiFlagNote) && user && (
+          {showModeration && (project.vetoReason || project.aiFlagNote) ? (
             <div className="mt-4 space-y-2">
               {project.vetoReason && (
                 <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">
@@ -134,7 +137,7 @@ export default async function ProjectPage({
                 </p>
               )}
             </div>
-          )}
+          ) : null}
 
           <div className="mt-6 space-y-5">
             {sections.map((section) => (
@@ -214,7 +217,7 @@ export default async function ProjectPage({
             )}
           </div>
 
-          {canSeeChecks && (
+          {showModeration ? (
             <div className="mt-8">
               <div className="mb-3 flex items-center justify-between gap-3">
                 <h2 className="font-display text-xl font-semibold text-sky-950">
@@ -224,7 +227,7 @@ export default async function ProjectPage({
               </div>
               <CheckDetails checks={project.checks} />
             </div>
-          )}
+          ) : null}
 
           <div className="mt-8">
             <h2 className="font-display text-xl font-semibold text-sky-950">

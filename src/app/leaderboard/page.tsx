@@ -4,10 +4,12 @@ import { Badge } from "@/components/ui/badge";
 import { getSessionUser } from "@/lib/auth";
 import { getUserEvent, readDb } from "@/lib/db";
 import { buildLeaderboard } from "@/lib/scoring";
+import { canSeeModeration } from "@/lib/visibility";
 
 export default async function LeaderboardPage() {
   const user = await getSessionUser();
   const db = await readDb();
+  const showModeration = canSeeModeration(user);
 
   if (user?.role === "voter") {
     return (
@@ -36,7 +38,11 @@ export default async function LeaderboardPage() {
   }
 
   const event = user ? getUserEvent(db, user) : db.events[0];
-  const rows = event ? buildLeaderboard(db, event.id) : [];
+  const rows = event
+    ? buildLeaderboard(db, event.id).filter(
+        (row) => showModeration || !row.disqualified,
+      )
+    : [];
 
   return (
     <div className="min-h-screen">
@@ -79,7 +85,9 @@ export default async function LeaderboardPage() {
                   <th className="px-4 py-3">Judge avg</th>
                   <th className="px-4 py-3">Judges</th>
                   <th className="px-4 py-3">Total</th>
-                  <th className="px-4 py-3">Flags</th>
+                  {showModeration ? (
+                    <th className="px-4 py-3">Flags</th>
+                  ) : null}
                 </tr>
               </thead>
               <tbody>
@@ -116,16 +124,22 @@ export default async function LeaderboardPage() {
                     <td className="px-4 py-3 font-semibold text-sky-900">
                       {row.totalScore.toFixed(1)}
                     </td>
-                    <td className="px-4 py-3">
-                      <div className="flex flex-wrap gap-1">
-                        {row.project.vetoed && (
-                          <Badge className="bg-rose-600 text-white">Veto</Badge>
-                        )}
-                        {row.project.aiFlagged && (
-                          <Badge className="bg-amber-500 text-white">AI</Badge>
-                        )}
-                      </div>
-                    </td>
+                    {showModeration ? (
+                      <td className="px-4 py-3">
+                        <div className="flex flex-wrap gap-1">
+                          {row.project.vetoed && (
+                            <Badge className="bg-rose-600 text-white">
+                              Veto
+                            </Badge>
+                          )}
+                          {row.project.aiFlagged && (
+                            <Badge className="bg-amber-500 text-white">
+                              AI
+                            </Badge>
+                          )}
+                        </div>
+                      </td>
+                    ) : null}
                   </tr>
                 ))}
               </tbody>

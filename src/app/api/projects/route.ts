@@ -5,6 +5,7 @@ import { getEvent, getUserEvent, readDb, updateDb } from "@/lib/db";
 import { emptyChecks } from "@/lib/scoring";
 import { runProjectChecks } from "@/lib/run-checks";
 import { normalizeProjectInput } from "@/lib/project-fields";
+import { sanitizeProjectsForViewer } from "@/lib/sanitize-project";
 import type { Project } from "@/lib/types";
 
 export async function GET() {
@@ -14,10 +15,11 @@ export async function GET() {
     ? getEvent(db, user.eventId)
     : getUserEvent(db, user ?? {});
   const eventId = event?.id;
+  const projects = eventId
+    ? db.projects.filter((p) => p.eventId === eventId)
+    : db.projects;
   return NextResponse.json({
-    projects: eventId
-      ? db.projects.filter((p) => p.eventId === eventId)
-      : db.projects,
+    projects: sanitizeProjectsForViewer(projects, user),
     users: db.users,
     me: user,
     event: event ?? null,

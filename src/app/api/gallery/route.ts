@@ -23,7 +23,6 @@ export async function GET() {
       websiteUrl: p.websiteUrl,
       githubUrl: p.githubUrl,
       memberNames: p.memberNames,
-      checks: p.checks,
     }))
     .sort((a, b) => {
       const booth = (a.boothNumber || "ZZZ").localeCompare(

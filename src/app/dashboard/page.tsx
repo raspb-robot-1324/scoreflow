@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { TeamJoinForm } from "@/components/team-join-form";
 import { getSessionUser } from "@/lib/auth";
 import { getUserEvent, readDb } from "@/lib/db";
+import { canSeeModeration } from "@/lib/visibility";
 
 export default async function DashboardPage() {
   const user = await getSessionUser();
@@ -17,6 +18,7 @@ export default async function DashboardPage() {
   const projects = event
     ? db.projects.filter((p) => p.eventId === event.id)
     : [];
+  const showModeration = canSeeModeration(user);
 
   return (
     <div className="min-h-screen">
@@ -31,7 +33,7 @@ export default async function DashboardPage() {
             <h1 className="mt-1 font-display text-3xl font-bold text-sky-950 md:text-4xl">
               {user.role === "voter"
                 ? "Presenting projects to vote on"
-                : "Project gallery"}
+                : "Projects"}
             </h1>
             <p className="mt-2 max-w-2xl text-sky-900/70">
               {user.role === "voter"
@@ -96,21 +98,27 @@ export default async function DashboardPage() {
                       {project.tagline}
                     </p>
                   </div>
-                  <div className="flex flex-col items-end gap-1">
-                    {project.vetoed && (
-                      <Badge className="bg-rose-600 text-white">Vetoed</Badge>
-                    )}
-                    {project.aiFlagged && (
-                      <Badge className="bg-amber-500 text-white">AI flagged</Badge>
-                    )}
-                  </div>
+                  {showModeration ? (
+                    <div className="flex flex-col items-end gap-1">
+                      {project.vetoed && (
+                        <Badge className="bg-rose-600 text-white">Vetoed</Badge>
+                      )}
+                      {project.aiFlagged && (
+                        <Badge className="bg-amber-500 text-white">
+                          AI flagged
+                        </Badge>
+                      )}
+                    </div>
+                  ) : null}
                 </div>
                 <p className="mt-3 line-clamp-2 text-sm text-sky-900/65">
                   {project.description}
                 </p>
-                <div className="mt-4">
-                  <CheckBadges checks={project.checks} compact />
-                </div>
+                {showModeration ? (
+                  <div className="mt-4">
+                    <CheckBadges checks={project.checks} compact />
+                  </div>
+                ) : null}
                 <p className="mt-4 text-xs text-sky-800/55">
                   {members.map((m) => m.name).join(" · ")}
                 </p>

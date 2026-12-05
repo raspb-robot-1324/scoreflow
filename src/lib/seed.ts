@@ -1,6 +1,6 @@
 import { randomUUID } from "crypto";
 import { defaultRubric, emptyChecks } from "./scoring";
-import type { AppDatabase, CheckResult, Project, User } from "./types";
+import type { AppDatabase, CheckResult, Project, ProjectChecks, User } from "./types";
 
 function pass(message: string): CheckResult {
   return { status: "pass", message, checkedAt: new Date().toISOString() };
@@ -40,10 +40,21 @@ export function createSeedDatabase(): AppDatabase {
       name: "FrostByte Health",
       tagline: "AI triage for rural clinics",
       description:
-        "A bilingual assistant that helps CEGEP volunteers triage patient questions before nurse review.",
+        "A bilingual assistant that helps CEGEP volunteers triage patient questions before nurse review, reducing wait anxiety for remote communities.",
+      inspiration:
+        "Family members in the regions often wait hours for basic guidance. We wanted something students can staff during community clinics.",
+      howWeBuilt:
+        "Next.js front end, structured prompt flows for FR/EN triage, and a simple nurse handoff queue.",
+      challenges:
+        "Keeping medical advice cautious while still feeling helpful — lots of guardrails and escalation paths.",
+      accomplishments:
+        "Working bilingual demo with three triage pathways and a clean nurse dashboard.",
+      whatsNext: "Partner with a student clinic for a supervised pilot.",
+      tags: ["health", "social-good", "bilingual"],
+      builtWith: ["Next.js", "TypeScript", "Tailwind"],
       githubUrl: "https://github.com/vercel/next.js",
-      devpostUrl: "https://devpost.com/software/example",
       websiteUrl: "https://nextjs.org",
+      videoUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
       members: [
         { name: "Maya Chen", email: "maya@example.com" },
         { name: "Leo Tremblay", email: "leo@example.com" },
@@ -53,9 +64,17 @@ export function createSeedDatabase(): AppDatabase {
       name: "Aurora Transit",
       tagline: "Smarter STM wait predictions",
       description:
-        "Crowdsourced bus arrival accuracy with accessibility-first alerts for Montreal students.",
+        "Crowdsourced bus arrival accuracy with accessibility-first alerts for Montreal students hopping between campuses.",
+      inspiration:
+        "Missed transfers between metro and bus made group meetups miserable in winter.",
+      howWeBuilt:
+        "React client + open transit feeds + a reliability score per stop.",
+      challenges: "Noisy GPS reports and bilingual stop naming.",
+      accomplishments: "Live map demo with alert preferences for screen readers.",
+      whatsNext: "Add wheelchair boarding notes from riders.",
+      tags: ["transit", "accessibility", "montreal"],
+      builtWith: ["React", "Node", "MapLibre"],
       githubUrl: "https://github.com/facebook/react",
-      devpostUrl: "https://devpost.com/software/example",
       websiteUrl: "https://react.dev",
       members: [
         { name: "Noah Gagnon", email: "noah@example.com" },
@@ -67,8 +86,14 @@ export function createSeedDatabase(): AppDatabase {
       tagline: "Peer tutoring matchmaker",
       description:
         "Matches high-school mentees with CEGEP mentors by course, language, and schedule.",
+      inspiration: "Brébeuf tutoring spreadsheets were hard to keep current.",
+      howWeBuilt: "Matching algorithm over availability + subject tags.",
+      challenges: "Balancing mentor load without overbooking popular subjects.",
+      accomplishments: "Matching flow with FR/EN profiles.",
+      whatsNext: "Calendar sync.",
+      tags: ["education", "mentorship"],
+      builtWith: ["Tailwind", "Svelte", "SQLite"],
       githubUrl: "https://github.com/tailwindlabs/tailwindcss",
-      devpostUrl: "https://devpost.com/software/example",
       websiteUrl: undefined,
       members: [
         { name: "Jade Roy", email: "jade@example.com" },
@@ -80,8 +105,14 @@ export function createSeedDatabase(): AppDatabase {
       tagline: "Budget coach for first apartments",
       description:
         "Gamified budgeting for students moving out, with bilingual tips and bill reminders.",
+      inspiration: "First rent + groceries + tuition is a shock.",
+      howWeBuilt: "Podium-inspired checklist UX plus envelope budgeting.",
+      challenges: "Making finance feel encouraging, not shame-y.",
+      accomplishments: "Demo with streak rewards and bill calendar.",
+      whatsNext: "Bank CSV import.",
+      tags: ["fintech", "students"],
+      builtWith: ["Python", "FastAPI", "SvelteKit"],
       githubUrl: "https://github.com/hackclub/podium",
-      devpostUrl: "https://devpost.com/software/example",
       websiteUrl: "https://podium.hackclub.com",
       members: [
         { name: "Sophie Lavoie", email: "sophie@example.com" },
@@ -93,8 +124,14 @@ export function createSeedDatabase(): AppDatabase {
       tagline: "Accessibility overlay toolkit",
       description:
         "One-click accessibility overlays for student club websites built during the weekend.",
+      inspiration: "Club sites rarely ship WCAG basics.",
+      howWeBuilt: "Widget injected via snippet with contrast/font/focus helpers.",
+      challenges: "Avoiding overlay anti-patterns while still helping beginners.",
+      accomplishments: "Installable snippet + audit checklist.",
+      whatsNext: "CMS plugins.",
+      tags: ["accessibility", "web"],
+      builtWith: ["React", "shadcn/ui"],
       githubUrl: "https://github.com/shadcn-ui/ui",
-      devpostUrl: "https://devpost.com/software/example",
       websiteUrl: "https://ui.shadcn.com",
       members: [
         { name: "Ava Martin", email: "ava@example.com" },
@@ -104,10 +141,15 @@ export function createSeedDatabase(): AppDatabase {
     {
       name: "Nordic Notes",
       tagline: "Shared lecture notes, bilingual",
-      description:
-        "Collaborative note graph with FR/EN translation helpers for Brébeuf courses.",
+      description: "Short draft.",
+      inspiration: "",
+      howWeBuilt: "",
+      challenges: "",
+      accomplishments: "",
+      whatsNext: "",
+      tags: [],
+      builtWith: [],
       githubUrl: "https://github.com/this-repo-does-not-exist-xyz/demo",
-      devpostUrl: "https://not-a-real-devpost.example/software/x",
       websiteUrl: "http://localhost:3000",
       members: [
         { name: "Liam Coté", email: "liam@example.com" },
@@ -119,42 +161,50 @@ export function createSeedDatabase(): AppDatabase {
   const users: User[] = [admin, judgeA, judgeB];
   const projects: Project[] = [];
 
-  const checkProfiles: import("./types").ProjectChecks[] = [
+  const checkProfiles: ProjectChecks[] = [
     {
       github: pass("GitHub repo vercel/next.js is public and reachable."),
-      devpost: warn("Devpost URL loaded with soft verification (demo seed)."),
+      submission: pass("On-platform submission looks complete."),
       website: pass("Website is publicly reachable."),
       ci: pass("CI/lint signals look healthy (demo)."),
+      devpost: skipped("No Devpost URL — on-platform submission is the source of truth."),
     },
     {
       github: pass("GitHub repo facebook/react is public and reachable."),
-      devpost: warn("Devpost URL loaded with soft verification (demo seed)."),
+      submission: pass("On-platform submission looks complete."),
       website: pass("Website is publicly reachable."),
       ci: warn("No Actions runs found, but lint config detected."),
+      devpost: skipped("No Devpost URL — on-platform submission is the source of truth."),
     },
     {
       github: pass("GitHub repo tailwindlabs/tailwindcss is public."),
-      devpost: warn("Devpost URL loaded with soft verification (demo seed)."),
+      submission: pass("On-platform submission looks complete."),
       website: skipped("No website URL provided — skipped deploy check."),
       ci: pass("CI workflows detected."),
+      devpost: skipped("No Devpost URL — on-platform submission is the source of truth."),
     },
     {
       github: pass("GitHub repo hackclub/podium is public and reachable."),
-      devpost: warn("Devpost URL loaded with soft verification (demo seed)."),
+      submission: pass("On-platform submission looks complete."),
       website: pass("Website is publicly reachable."),
       ci: warn("Encourage teams to add lint/tests."),
+      devpost: skipped("No Devpost URL — on-platform submission is the source of truth."),
     },
     {
       github: pass("GitHub repo shadcn-ui/ui is public and reachable."),
-      devpost: warn("Devpost URL loaded with soft verification (demo seed)."),
+      submission: pass("On-platform submission looks complete."),
       website: pass("Website is publicly reachable."),
       ci: pass("CI/lint signals look healthy."),
+      devpost: skipped("No Devpost URL — on-platform submission is the source of truth."),
     },
     {
       github: fail("Repository was not found. Make sure it is public."),
-      devpost: fail("URL must be a Devpost software page."),
+      submission: fail(
+        "Submission incomplete — missing: about/description, inspiration, how we built it, tags, built-with technologies.",
+      ),
       website: fail("Website URL points to localhost."),
       ci: fail("Invalid GitHub URL for CI check."),
+      devpost: skipped("No Devpost URL — on-platform submission is the source of truth."),
     },
   ];
 
@@ -178,9 +228,17 @@ export function createSeedDatabase(): AppDatabase {
       name: team.name,
       tagline: team.tagline,
       description: team.description,
+      inspiration: team.inspiration,
+      howWeBuilt: team.howWeBuilt,
+      challenges: team.challenges,
+      accomplishments: team.accomplishments,
+      whatsNext: team.whatsNext,
+      tags: team.tags,
+      builtWith: team.builtWith,
       githubUrl: team.githubUrl,
-      devpostUrl: team.devpostUrl,
       websiteUrl: team.websiteUrl,
+      videoUrl: "videoUrl" in team ? team.videoUrl : undefined,
+      memberNames: [],
       memberIds,
       joinCode: `BHX${index + 1}${randomUUID().slice(0, 2).toUpperCase()}`,
       checks: checkProfiles[index] ?? emptyChecks(),
@@ -200,7 +258,7 @@ export function createSeedDatabase(): AppDatabase {
       id: "event-brebeufhx-10",
       name: "BrébeufHx 10.0",
       slug: "brebeufhx-10",
-      phase: "judging",
+      phase: "submission",
       peerVoteLimit: 3,
       peerVotePoints: 1,
       rubric: defaultRubric(),

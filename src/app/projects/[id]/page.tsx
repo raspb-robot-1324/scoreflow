@@ -20,14 +20,36 @@ export default async function ProjectPage({
   if (!project) notFound();
 
   const members = db.users.filter((u) => project.memberIds.includes(u.id));
+  const canEdit =
+    user.role === "admin" ||
+    (project.memberIds.includes(user.id) && db.event.phase === "submission");
+
+  const sections = [
+    { title: "About", body: project.description },
+    { title: "Inspiration", body: project.inspiration },
+    { title: "How we built it", body: project.howWeBuilt },
+    { title: "Challenges", body: project.challenges },
+    { title: "Accomplishments", body: project.accomplishments },
+    { title: "What's next", body: project.whatsNext },
+  ].filter((s) => s.body?.trim());
 
   return (
     <div className="min-h-screen">
       <SiteHeader user={user} />
       <main className="mx-auto max-w-4xl px-4 py-8 md:px-6">
-        <Link href="/dashboard" className="text-sm text-sky-700 hover:underline">
-          ← Back to gallery
-        </Link>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Link href="/dashboard" className="text-sm text-sky-700 hover:underline">
+            ← Back to gallery
+          </Link>
+          {canEdit && (
+            <Link
+              href={`/projects/${project.id}/edit`}
+              className="rounded-full bg-sky-700 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-800"
+            >
+              Edit submission
+            </Link>
+          )}
+        </div>
 
         <div className="bhx-panel mt-4 p-6 md:p-8">
           <div className="flex flex-wrap items-start justify-between gap-3">
@@ -47,7 +69,28 @@ export default async function ProjectPage({
             </div>
           </div>
 
-          <p className="mt-5 text-sky-900/80">{project.description}</p>
+          {(project.tags.length > 0 || project.builtWith.length > 0) && (
+            <div className="mt-4 flex flex-wrap gap-2">
+              {project.tags.map((tag) => (
+                <Badge
+                  key={`tag-${tag}`}
+                  variant="outline"
+                  className="border-sky-200 bg-sky-50 text-sky-800"
+                >
+                  #{tag}
+                </Badge>
+              ))}
+              {project.builtWith.map((tech) => (
+                <Badge
+                  key={`tech-${tech}`}
+                  variant="outline"
+                  className="border-cyan-200 bg-cyan-50 text-cyan-900"
+                >
+                  {tech}
+                </Badge>
+              ))}
+            </div>
+          )}
 
           {(project.vetoReason || project.aiFlagNote) && (
             <div className="mt-4 space-y-2">
@@ -64,7 +107,20 @@ export default async function ProjectPage({
             </div>
           )}
 
-          <div className="mt-6 grid gap-3 text-sm sm:grid-cols-3">
+          <div className="mt-6 space-y-5">
+            {sections.map((section) => (
+              <section key={section.title}>
+                <h2 className="font-display text-lg font-semibold text-sky-950">
+                  {section.title}
+                </h2>
+                <p className="mt-1 whitespace-pre-wrap text-sky-900/80">
+                  {section.body}
+                </p>
+              </section>
+            ))}
+          </div>
+
+          <div className="mt-6 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
             <a
               href={project.githubUrl}
               target="_blank"
@@ -74,17 +130,6 @@ export default async function ProjectPage({
               <p className="font-medium">GitHub</p>
               <p className="mt-1 truncate text-xs text-sky-700/70">
                 {project.githubUrl}
-              </p>
-            </a>
-            <a
-              href={project.devpostUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="rounded-xl border border-sky-200 bg-sky-50/70 px-3 py-3 text-sky-900 hover:border-sky-400"
-            >
-              <p className="font-medium">Devpost</p>
-              <p className="mt-1 truncate text-xs text-sky-700/70">
-                {project.devpostUrl}
               </p>
             </a>
             {project.websiteUrl ? (
@@ -102,6 +147,40 @@ export default async function ProjectPage({
             ) : (
               <div className="rounded-xl border border-dashed border-sky-200 px-3 py-3 text-sky-700/60">
                 No website link
+              </div>
+            )}
+            {project.videoUrl ? (
+              <a
+                href={project.videoUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="rounded-xl border border-sky-200 bg-sky-50/70 px-3 py-3 text-sky-900 hover:border-sky-400"
+              >
+                <p className="font-medium">Video</p>
+                <p className="mt-1 truncate text-xs text-sky-700/70">
+                  {project.videoUrl}
+                </p>
+              </a>
+            ) : (
+              <div className="rounded-xl border border-dashed border-sky-200 px-3 py-3 text-sky-700/60">
+                No demo video
+              </div>
+            )}
+            {project.devpostUrl ? (
+              <a
+                href={project.devpostUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="rounded-xl border border-sky-200 bg-sky-50/70 px-3 py-3 text-sky-900 hover:border-sky-400"
+              >
+                <p className="font-medium">Devpost mirror</p>
+                <p className="mt-1 truncate text-xs text-sky-700/70">
+                  {project.devpostUrl}
+                </p>
+              </a>
+            ) : (
+              <div className="rounded-xl border border-dashed border-sky-200 px-3 py-3 text-sky-700/60">
+                No Devpost mirror
               </div>
             )}
           </div>
@@ -125,6 +204,9 @@ export default async function ProjectPage({
                 <li key={m.id}>
                   {m.name} · {m.email}
                 </li>
+              ))}
+              {project.memberNames.map((name) => (
+                <li key={name}>{name} · listed on write-up</li>
               ))}
             </ul>
             <p className="mt-3 text-xs text-sky-700/60">

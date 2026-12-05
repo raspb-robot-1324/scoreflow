@@ -196,20 +196,39 @@ export default function JudgePage() {
                   <CheckBadges checks={active.checks} />
                 </div>
 
+                <p className="mt-3 text-sm text-sky-900/75">{active.description}</p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {active.tags?.map((tag) => (
+                    <Badge
+                      key={tag}
+                      variant="outline"
+                      className="border-sky-200 text-sky-800"
+                    >
+                      #{tag}
+                    </Badge>
+                  ))}
+                </div>
                 <div className="mt-3 flex flex-wrap gap-3 text-sm">
                   <a className="text-sky-700 hover:underline" href={active.githubUrl} target="_blank" rel="noreferrer">
                     GitHub
-                  </a>
-                  <a className="text-sky-700 hover:underline" href={active.devpostUrl} target="_blank" rel="noreferrer">
-                    Devpost
                   </a>
                   {active.websiteUrl && (
                     <a className="text-sky-700 hover:underline" href={active.websiteUrl} target="_blank" rel="noreferrer">
                       Website
                     </a>
                   )}
+                  {active.videoUrl && (
+                    <a className="text-sky-700 hover:underline" href={active.videoUrl} target="_blank" rel="noreferrer">
+                      Video
+                    </a>
+                  )}
+                  {active.devpostUrl && (
+                    <a className="text-sky-700 hover:underline" href={active.devpostUrl} target="_blank" rel="noreferrer">
+                      Devpost mirror
+                    </a>
+                  )}
                   <Link className="text-sky-700 hover:underline" href={`/projects/${active.id}`}>
-                    Full project page
+                    Full write-up
                   </Link>
                 </div>
 

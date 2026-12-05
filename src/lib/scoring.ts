@@ -167,9 +167,13 @@ export function defaultRubric(): RubricCriterion[] {
 export function emptyChecks(): ProjectChecks {
   return {
     github: { status: "pending", message: "Not checked yet." },
-    devpost: { status: "pending", message: "Not checked yet." },
+    submission: { status: "pending", message: "Not checked yet." },
     website: { status: "pending", message: "Not checked yet." },
     ci: { status: "pending", message: "Not checked yet." },
+    devpost: {
+      status: "skipped",
+      message: "No Devpost URL — on-platform submission is the source of truth.",
+    },
   };
 }
 

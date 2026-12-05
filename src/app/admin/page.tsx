@@ -437,8 +437,8 @@ export default function AdminPage() {
                           {row.project.name}
                         </td>
                         <td className="text-xs text-sky-800/70">
-                          G:{row.project.checks.github.status} D:
-                          {row.project.checks.devpost.status} W:
+                          G:{row.project.checks.github.status} W-up:
+                          {row.project.checks.submission.status} W:
                           {row.project.checks.website.status} CI:
                           {row.project.checks.ci.status}
                         </td>

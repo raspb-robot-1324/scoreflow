@@ -4,6 +4,7 @@ import { getSessionUser } from "@/lib/auth";
 import { readDb, updateDb } from "@/lib/db";
 import { emptyChecks } from "@/lib/scoring";
 import { runProjectChecks } from "@/lib/run-checks";
+import { normalizeProjectInput } from "@/lib/project-fields";
 import type { Project } from "@/lib/types";
 
 export async function GET() {
@@ -29,18 +30,11 @@ export async function POST(request: Request) {
     );
   }
 
-  const body = (await request.json()) as {
-    name?: string;
-    tagline?: string;
-    description?: string;
-    githubUrl?: string;
-    devpostUrl?: string;
-    websiteUrl?: string;
-  };
+  const body = normalizeProjectInput(await request.json());
 
-  if (!body.name?.trim() || !body.githubUrl?.trim() || !body.devpostUrl?.trim()) {
+  if (!body.name || !body.githubUrl) {
     return NextResponse.json(
-      { error: "Name, GitHub URL, and Devpost URL are required" },
+      { error: "Title and GitHub URL are required" },
       { status: 400 },
     );
   }
@@ -59,20 +53,16 @@ export async function POST(request: Request) {
     );
   }
 
-  const checks = await runProjectChecks({
-    githubUrl: body.githubUrl,
-    devpostUrl: body.devpostUrl,
-    websiteUrl: body.websiteUrl,
-  });
+  const draftFields = {
+    ...body,
+    memberIds: [user.id],
+  };
+
+  const checks = await runProjectChecks(draftFields);
 
   const project: Project = {
     id: `project-${randomUUID().slice(0, 8)}`,
-    name: body.name.trim(),
-    tagline: body.tagline?.trim() || "",
-    description: body.description?.trim() || "",
-    githubUrl: body.githubUrl.trim(),
-    devpostUrl: body.devpostUrl.trim(),
-    websiteUrl: body.websiteUrl?.trim() || undefined,
+    ...body,
     memberIds: [user.id],
     joinCode: `BHX${randomUUID().slice(0, 4).toUpperCase()}`,
     checks: checks ?? emptyChecks(),

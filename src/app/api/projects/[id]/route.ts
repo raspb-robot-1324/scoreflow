@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
 import { getProject, readDb, updateDb } from "@/lib/db";
 import { runProjectChecks } from "@/lib/run-checks";
+import { normalizeProjectInput } from "@/lib/project-fields";
 
 export async function GET(
   _request: Request,
@@ -35,15 +36,9 @@ export async function PATCH(
     return NextResponse.json({ error: "Sign in required" }, { status: 401 });
   }
 
-  const body = (await request.json()) as {
-    name?: string;
-    tagline?: string;
-    description?: string;
-    githubUrl?: string;
-    devpostUrl?: string;
-    websiteUrl?: string | null;
-    revalidate?: boolean;
-  };
+  const raw = await request.json();
+  const body = normalizeProjectInput(raw);
+  const revalidate = Boolean(raw.revalidate);
 
   const db = await readDb();
   const project = getProject(db, id);
@@ -63,38 +58,59 @@ export async function PATCH(
     );
   }
 
-  const nextGithub = body.githubUrl?.trim() ?? project.githubUrl;
-  const nextDevpost = body.devpostUrl?.trim() ?? project.devpostUrl;
-  const nextWebsite =
-    body.websiteUrl === null
-      ? undefined
-      : (body.websiteUrl?.trim() ?? project.websiteUrl);
+  const merged = {
+    name: raw.name !== undefined ? body.name : project.name,
+    tagline: raw.tagline !== undefined ? body.tagline : project.tagline,
+    description:
+      raw.description !== undefined ? body.description : project.description,
+    inspiration:
+      raw.inspiration !== undefined ? body.inspiration : project.inspiration,
+    howWeBuilt:
+      raw.howWeBuilt !== undefined ? body.howWeBuilt : project.howWeBuilt,
+    challenges:
+      raw.challenges !== undefined ? body.challenges : project.challenges,
+    accomplishments:
+      raw.accomplishments !== undefined
+        ? body.accomplishments
+        : project.accomplishments,
+    whatsNext: raw.whatsNext !== undefined ? body.whatsNext : project.whatsNext,
+    tags: raw.tags !== undefined ? body.tags : project.tags,
+    builtWith: raw.builtWith !== undefined ? body.builtWith : project.builtWith,
+    githubUrl: raw.githubUrl !== undefined ? body.githubUrl : project.githubUrl,
+    websiteUrl:
+      raw.websiteUrl !== undefined ? body.websiteUrl : project.websiteUrl,
+    videoUrl: raw.videoUrl !== undefined ? body.videoUrl : project.videoUrl,
+    imageUrl: raw.imageUrl !== undefined ? body.imageUrl : project.imageUrl,
+    devpostUrl:
+      raw.devpostUrl !== undefined ? body.devpostUrl : project.devpostUrl,
+    memberNames:
+      raw.memberNames !== undefined ? body.memberNames : project.memberNames,
+    memberIds: project.memberIds,
+  };
 
   const shouldRevalidate =
-    body.revalidate ||
-    nextGithub !== project.githubUrl ||
-    nextDevpost !== project.devpostUrl ||
-    nextWebsite !== project.websiteUrl;
+    revalidate ||
+    merged.githubUrl !== project.githubUrl ||
+    merged.websiteUrl !== project.websiteUrl ||
+    merged.devpostUrl !== project.devpostUrl ||
+    merged.name !== project.name ||
+    merged.description !== project.description ||
+    merged.inspiration !== project.inspiration ||
+    merged.howWeBuilt !== project.howWeBuilt ||
+    JSON.stringify(merged.tags) !== JSON.stringify(project.tags) ||
+    JSON.stringify(merged.builtWith) !== JSON.stringify(project.builtWith);
 
   const checks = shouldRevalidate
-    ? await runProjectChecks({
-        githubUrl: nextGithub,
-        devpostUrl: nextDevpost,
-        websiteUrl: nextWebsite,
-      })
+    ? await runProjectChecks(merged)
     : project.checks;
 
   const updated = await updateDb((draft) => {
     const p = draft.projects.find((x) => x.id === id);
     if (!p) return;
-    if (body.name !== undefined) p.name = body.name.trim();
-    if (body.tagline !== undefined) p.tagline = body.tagline.trim();
-    if (body.description !== undefined) p.description = body.description.trim();
-    p.githubUrl = nextGithub;
-    p.devpostUrl = nextDevpost;
-    p.websiteUrl = nextWebsite;
-    p.checks = checks;
-    p.updatedAt = new Date().toISOString();
+    Object.assign(p, merged, {
+      checks,
+      updatedAt: new Date().toISOString(),
+    });
   });
 
   return NextResponse.json({ project: getProject(updated, id) });

@@ -2,13 +2,41 @@ import { describe, expect, it } from "vitest";
 import { isGitHubUrl, parseGitHubUrl } from "./github";
 import { isDevpostUrl } from "./devpost";
 import { isLikelyLocalhost } from "./website";
+import { validateSubmissionCompleteness } from "./submission";
 import {
   computeJudgeScore,
   defaultRubric,
+  emptyChecks,
   peerPointsForProject,
   validatePeerBallot,
 } from "../scoring";
-import type { AppDatabase } from "../types";
+import type { AppDatabase, Project } from "../types";
+
+function bareProject(overrides: Partial<Project> = {}): Project {
+  return {
+    id: "p",
+    name: "Demo",
+    tagline: "Tagline",
+    description: "A sufficiently long description for the about section.",
+    inspiration: "Why we built it",
+    howWeBuilt: "With care",
+    challenges: "Time",
+    accomplishments: "Ship",
+    whatsNext: "Iterate",
+    tags: ["demo"],
+    builtWith: ["TypeScript"],
+    githubUrl: "https://github.com/hackclub/podium",
+    memberNames: [],
+    memberIds: ["u1"],
+    joinCode: "X",
+    checks: emptyChecks(),
+    vetoed: false,
+    aiFlagged: false,
+    createdAt: "",
+    updatedAt: "",
+    ...overrides,
+  };
+}
 
 describe("URL validators", () => {
   it("parses GitHub URLs", () => {
@@ -28,6 +56,27 @@ describe("URL validators", () => {
   it("detects localhost websites", () => {
     expect(isLikelyLocalhost("http://localhost:3000")).toBe(true);
     expect(isLikelyLocalhost("https://brebeufhackathon.com")).toBe(false);
+  });
+});
+
+describe("on-platform submission", () => {
+  it("passes a complete write-up", () => {
+    const result = validateSubmissionCompleteness(bareProject());
+    expect(result.status).toBe("pass");
+  });
+
+  it("fails when story fields are missing", () => {
+    const result = validateSubmissionCompleteness(
+      bareProject({
+        description: "short",
+        inspiration: "",
+        howWeBuilt: "",
+        tags: [],
+        builtWith: [],
+      }),
+    );
+    expect(result.status).toBe("fail");
+    expect(result.message).toMatch(/missing/i);
   });
 });
 
@@ -89,86 +138,10 @@ describe("scoring", () => {
         },
       ],
       projects: [
-        {
-          id: "project-1",
-          name: "Mine",
-          tagline: "",
-          description: "",
-          githubUrl: "",
-          devpostUrl: "",
-          memberIds: ["voter"],
-          joinCode: "X",
-          checks: {
-            github: { status: "pending", message: "" },
-            devpost: { status: "pending", message: "" },
-            website: { status: "pending", message: "" },
-            ci: { status: "pending", message: "" },
-          },
-          vetoed: false,
-          aiFlagged: false,
-          createdAt: "",
-          updatedAt: "",
-        },
-        {
-          id: "project-2",
-          name: "Other",
-          tagline: "",
-          description: "",
-          githubUrl: "",
-          devpostUrl: "",
-          memberIds: ["x"],
-          joinCode: "Y",
-          checks: {
-            github: { status: "pending", message: "" },
-            devpost: { status: "pending", message: "" },
-            website: { status: "pending", message: "" },
-            ci: { status: "pending", message: "" },
-          },
-          vetoed: false,
-          aiFlagged: false,
-          createdAt: "",
-          updatedAt: "",
-        },
-        {
-          id: "project-3",
-          name: "Other 2",
-          tagline: "",
-          description: "",
-          githubUrl: "",
-          devpostUrl: "",
-          memberIds: ["y"],
-          joinCode: "Z",
-          checks: {
-            github: { status: "pending", message: "" },
-            devpost: { status: "pending", message: "" },
-            website: { status: "pending", message: "" },
-            ci: { status: "pending", message: "" },
-          },
-          vetoed: false,
-          aiFlagged: false,
-          createdAt: "",
-          updatedAt: "",
-        },
-        {
-          id: "project-4",
-          name: "Other 3",
-          tagline: "",
-          description: "",
-          githubUrl: "",
-          devpostUrl: "",
-          memberIds: ["z"],
-          joinCode: "W",
-          checks: {
-            github: { status: "pending", message: "" },
-            devpost: { status: "pending", message: "" },
-            website: { status: "pending", message: "" },
-            ci: { status: "pending", message: "" },
-          },
-          vetoed: false,
-          aiFlagged: false,
-          createdAt: "",
-          updatedAt: "",
-        },
+        bareProject({ id: "project-1", memberIds: ["voter"] }),
+        bareProject({ id: "project-2", memberIds: ["x"] }),
+        bareProject({ id: "project-3", memberIds: ["y"] }),
+        bareProject({ id: "project-4", memberIds: ["z"] }),
       ],
       peerBallots: [],
       assignments: [],
@@ -176,11 +149,7 @@ describe("scoring", () => {
     } satisfies AppDatabase;
 
     expect(
-      validatePeerBallot(
-        "voter",
-        ["project-2", "project-3"],
-        db,
-      ),
+      validatePeerBallot("voter", ["project-2", "project-3"], db),
     ).toMatch(/exactly 3/);
 
     expect(

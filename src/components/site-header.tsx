@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 
 const links = [
   { href: "/dashboard", label: "Projects" },
+  { href: "/submit", label: "Submit" },
   { href: "/vote", label: "Peer vote" },
   { href: "/judge", label: "Judge" },
   { href: "/leaderboard", label: "Leaderboard" },
@@ -41,6 +42,13 @@ export function SiteHeader({ user }: { user: SessionUser | null }) {
             if (link.href === "/judge" && user && user.role === "participant")
               return null;
             if (link.href === "/vote" && user && user.role !== "participant")
+              return null;
+            if (
+              link.href === "/submit" &&
+              user &&
+              user.role !== "participant" &&
+              user.role !== "admin"
+            )
               return null;
             const active = pathname.startsWith(link.href);
             return (

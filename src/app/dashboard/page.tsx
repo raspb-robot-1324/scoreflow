@@ -24,19 +24,29 @@ export default async function DashboardPage() {
               Project gallery
             </h1>
             <p className="mt-2 max-w-2xl text-sky-900/70">
-              Each project is checked for a public GitHub repo, Devpost page,
-              optional live website, and CI/lint signals to help judges ship-check
-              faster.
+              Write-ups live on BrébeufHx Judging (not Devpost). Each project is
+              checked for a complete on-platform submission, public GitHub,
+              optional live website, and CI/lint signals.
             </p>
           </div>
-          {user.role === "participant" && (
-            <Link
-              href="/vote"
-              className="rounded-full bg-sky-700 px-5 py-2.5 text-sm font-semibold text-white shadow hover:bg-sky-800"
-            >
-              Cast peer votes
-            </Link>
-          )}
+          <div className="flex flex-wrap gap-2">
+            {(user.role === "participant" || user.role === "admin") && (
+              <Link
+                href="/submit"
+                className="rounded-full border border-sky-300 bg-white px-5 py-2.5 text-sm font-semibold text-sky-800 shadow-sm hover:bg-sky-50"
+              >
+                {user.projectId ? "Edit my submission" : "Submit a project"}
+              </Link>
+            )}
+            {user.role === "participant" && (
+              <Link
+                href="/vote"
+                className="rounded-full bg-sky-700 px-5 py-2.5 text-sm font-semibold text-white shadow hover:bg-sky-800"
+              >
+                Cast peer votes
+              </Link>
+            )}
+          </div>
         </div>
 
         <div className="grid gap-4 md:grid-cols-2">

@@ -2,7 +2,7 @@
 
 Hackathon judging platform for **BrébeufHx 10.0**, adapted from [Hack Club Podium](https://github.com/hackclub/podium).
 
-Participants submit projects, automated ship checks verify GitHub / Devpost / live websites (plus CI/lint signals), peers cast top-3 votes (1 point each), and designated judges score with an organizer-managed rubric.
+Participants submit a full Devpost-style write-up **directly on this site** (title, story, tags, tech, members, GitHub, optional video). Devpost is optional — teams can import an existing Devpost page into Podium. Automated ship checks verify the write-up, GitHub, optional live websites, and CI/lint signals. Peers cast top-3 votes (1 point each), and designated judges score with an organizer-managed rubric.
 
 ## Stack
 

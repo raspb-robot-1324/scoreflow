@@ -30,12 +30,24 @@ Adapted from Hack Club [Podium](https://github.com/hackclub/podium) and extended
 - Team roster + join code display
 - Veto and AI-flag callouts when present
 
+## On-platform submissions (Devpost replacement)
+
+- Full write-up hosted on BrébeufHx Judging / Podium:
+  title, tagline, about, inspiration, how we built it, challenges, accomplishments, what's next
+- Tags + “built with” technologies
+- Team members (accounts + listed names)
+- GitHub (required), website / video / cover image (optional)
+- Optional Devpost URL as a **mirror only** — not required
+- **Devpost → Podium importer**: paste a Devpost software URL to auto-fill fields, then edit on-site
+- Submit + edit flows at `/submit` and `/projects/[id]/edit`
+
 ## Ship checks (facilitates judging)
 
 - **GitHub** — URL shape + live public-repo existence (Podium-inspired)
-- **Devpost** — software page URL shape + reachability scrape
+- **Write-up** — on-platform submission completeness (replaces required Devpost)
 - **Website deploy** — optional live URL check; rejects localhost; verifies HTTP reachability
 - **CI / lint** — GitHub Actions workflow count, commit status, common lint/config files
+- **Devpost** — optional; skipped unless a mirror URL is provided
 - Per-check statuses: `pending` / `pass` / `warn` / `fail` / `skipped`
 - Manual **Re-run ship checks** on project pages
 

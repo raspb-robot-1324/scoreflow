@@ -24,11 +24,7 @@ export async function POST(
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const checks = await runProjectChecks({
-    githubUrl: existing.githubUrl,
-    devpostUrl: existing.devpostUrl,
-    websiteUrl: existing.websiteUrl,
-  });
+  const checks = await runProjectChecks(existing);
 
   const updated = await updateDb((draft) => {
     const project = draft.projects.find((p) => p.id === id);

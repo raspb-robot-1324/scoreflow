@@ -13,9 +13,11 @@ export interface CheckResult {
 
 export interface ProjectChecks {
   github: CheckResult;
-  devpost: CheckResult;
+  submission: CheckResult;
   website: CheckResult;
   ci: CheckResult;
+  /** Optional mirror — only runs when a Devpost URL is provided */
+  devpost: CheckResult;
 }
 
 export interface User {
@@ -26,15 +28,40 @@ export interface User {
   projectId?: string;
 }
 
+/**
+ * On-platform submission — everything teams would normally fill on Devpost,
+ * hosted directly on BrébeufHx Judging / Podium.
+ */
 export interface Project {
   id: string;
+  /** Project title */
   name: string;
+  /** Elevator pitch / subtitle */
   tagline: string;
+  /** "About the project" long description */
   description: string;
+  /** Inspiration / problem statement */
+  inspiration: string;
+  /** How we built it */
+  howWeBuilt: string;
+  /** Challenges we ran into */
+  challenges: string;
+  /** Accomplishments we're proud of */
+  accomplishments: string;
+  /** What's next */
+  whatsNext: string;
+  /** Topic / track tags */
+  tags: string[];
+  /** Technologies / "Built with" */
+  builtWith: string[];
   githubUrl: string;
-  devpostUrl: string;
   websiteUrl?: string;
+  videoUrl?: string;
   imageUrl?: string;
+  /** Optional external Devpost mirror */
+  devpostUrl?: string;
+  /** Extra teammate display names not yet linked to accounts */
+  memberNames: string[];
   memberIds: string[];
   joinCode: string;
   checks: ProjectChecks;
@@ -56,7 +83,7 @@ export interface RubricCriterion {
 
 export interface PeerBallot {
   voterId: string;
-  projectIds: string[]; // exactly top 3 (or up to peerVoteLimit)
+  projectIds: string[];
   submittedAt: string;
 }
 
@@ -68,7 +95,7 @@ export interface JudgeAssignment {
 export interface JudgeScore {
   judgeId: string;
   projectId: string;
-  scores: Record<string, number>; // criterionId -> score
+  scores: Record<string, number>;
   notes?: string;
   submittedAt: string;
 }
@@ -110,4 +137,25 @@ export interface SessionUser {
   email: string;
   role: Role;
   projectId?: string;
+}
+
+/** Parsed fields from an optional Devpost import */
+export interface DevpostImportPayload {
+  name?: string;
+  tagline?: string;
+  description?: string;
+  inspiration?: string;
+  howWeBuilt?: string;
+  challenges?: string;
+  accomplishments?: string;
+  whatsNext?: string;
+  tags?: string[];
+  builtWith?: string[];
+  githubUrl?: string;
+  websiteUrl?: string;
+  videoUrl?: string;
+  imageUrl?: string;
+  memberNames?: string[];
+  devpostUrl: string;
+  warnings: string[];
 }

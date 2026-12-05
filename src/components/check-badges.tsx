@@ -4,9 +4,10 @@ import { cn } from "@/lib/utils";
 
 const labels: Record<keyof ProjectChecks, string> = {
   github: "GitHub",
-  devpost: "Devpost",
+  submission: "Write-up",
   website: "Website",
   ci: "CI / Lint",
+  devpost: "Devpost",
 };
 
 function tone(status: CheckResult["status"]) {
@@ -31,16 +32,23 @@ export function CheckBadges({
   checks: ProjectChecks;
   compact?: boolean;
 }) {
+  const keys = (
+    Object.keys(labels) as Array<keyof ProjectChecks>
+  ).filter((key) => !(compact && key === "devpost" && checks.devpost.status === "skipped"));
+
   return (
     <div className={cn("flex flex-wrap gap-2", compact && "gap-1.5")}>
-      {(Object.keys(labels) as Array<keyof ProjectChecks>).map((key) => {
+      {keys.map((key) => {
         const check = checks[key];
         return (
           <Badge
             key={key}
             variant="outline"
             title={check.message}
-            className={cn("rounded-md px-2 py-0.5 text-[11px] font-medium", tone(check.status))}
+            className={cn(
+              "rounded-md px-2 py-0.5 text-[11px] font-medium",
+              tone(check.status),
+            )}
           >
             {labels[key]}: {check.status}
           </Badge>
@@ -62,7 +70,10 @@ export function CheckDetails({ checks }: { checks: ProjectChecks }) {
           >
             <div className="mb-1 flex items-center justify-between gap-3">
               <p className="font-medium text-sky-950">{labels[key]}</p>
-              <Badge variant="outline" className={cn("text-[11px]", tone(check.status))}>
+              <Badge
+                variant="outline"
+                className={cn("text-[11px]", tone(check.status))}
+              >
                 {check.status}
               </Badge>
             </div>

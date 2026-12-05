@@ -34,7 +34,7 @@ export function SiteHeader({ user }: { user: SessionUser | null }) {
       label: t("nav.projects"),
       roles: ["admin", "judge", "participant", "voter"],
     },
-    { href: "/submit", label: t("nav.submit"), roles: ["participant", "admin"] },
+    { href: "/submit", label: t("nav.submit"), roles: ["participant"] },
     { href: "/vote", label: t("nav.vote"), roles: ["voter"] },
     { href: "/judge", label: t("nav.judge"), roles: ["judge", "admin"] },
     {

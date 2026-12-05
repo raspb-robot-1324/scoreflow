@@ -9,7 +9,7 @@ export default async function SubmitPage() {
   const user = await getSessionUser();
   if (!user) redirect("/login");
   if (user.role === "unassigned") redirect("/join");
-  if (user.role !== "participant" && user.role !== "admin") {
+  if (user.role !== "participant") {
     redirect("/dashboard");
   }
   if (user.projectId) redirect(`/projects/${user.projectId}/edit`);
@@ -28,7 +28,7 @@ export default async function SubmitPage() {
           Presenting track only. Fill the Devpost-style write-up here. Peer
           voting is done by a different track.
         </p>
-        {event?.phase !== "submission" && user.role !== "admin" && (
+        {event?.phase !== "submission" && (
           <p className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
             Event phase is <strong>{event?.phase}</strong>. Submissions may be
             closed.

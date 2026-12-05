@@ -585,6 +585,26 @@ export default function AdminPage() {
               <h2 className="font-display text-xl font-semibold text-sky-950">
                 Veto & AI flags
               </h2>
+              <p className="mt-1 text-sm text-sky-800/70">
+                Pick a project, then veto it (disqualify from scoring) or flag
+                heavy AI use. Flags show on Projects, Judge, and Leaderboard.
+              </p>
+              <div className="mt-4">
+                <Label>Project to flag</Label>
+                <select
+                  className="mt-1 w-full max-w-md rounded-lg border border-sky-200 bg-white px-3 py-2 text-sm"
+                  value={projectId}
+                  onChange={(e) => setProjectId(e.target.value)}
+                >
+                  {projects.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                      {p.vetoed ? " · vetoed" : ""}
+                      {p.aiFlagged ? " · AI flagged" : ""}
+                    </option>
+                  ))}
+                </select>
+              </div>
               <div className="mt-4 grid gap-3 md:grid-cols-2">
                 <div>
                   <Label>Veto reason</Label>
@@ -592,6 +612,7 @@ export default function AdminPage() {
                     className="mt-1"
                     value={vetoReason}
                     onChange={(e) => setVetoReason(e.target.value)}
+                    placeholder="Rule break, incomplete demo…"
                   />
                   <div className="mt-2 flex gap-2">
                     <Button
@@ -601,7 +622,13 @@ export default function AdminPage() {
                           action: "veto",
                           projectId,
                           reason: vetoReason,
-                        }).catch((e) => setError(e.message))
+                        })
+                          .then(() =>
+                            setMessage(
+                              "Project vetoed — it is disqualified from peer + judge scoring.",
+                            ),
+                          )
+                          .catch((e) => setError(e.message))
                       }
                     >
                       Veto selected
@@ -612,7 +639,9 @@ export default function AdminPage() {
                         adminAction({
                           action: "clearVeto",
                           projectId,
-                        }).catch((e) => setError(e.message))
+                        })
+                          .then(() => setMessage("Veto cleared."))
+                          .catch((e) => setError(e.message))
                       }
                     >
                       Clear veto
@@ -625,6 +654,7 @@ export default function AdminPage() {
                     className="mt-1"
                     value={aiNote}
                     onChange={(e) => setAiNote(e.target.value)}
+                    placeholder="Mostly AI-generated write-up…"
                   />
                   <div className="mt-2 flex gap-2">
                     <Button
@@ -634,7 +664,13 @@ export default function AdminPage() {
                           action: "flagAi",
                           projectId,
                           note: aiNote,
-                        }).catch((e) => setError(e.message))
+                        })
+                          .then(() =>
+                            setMessage(
+                              "AI flag added — judges will see it on the project.",
+                            ),
+                          )
+                          .catch((e) => setError(e.message))
                       }
                     >
                       Flag AI
@@ -645,7 +681,9 @@ export default function AdminPage() {
                         adminAction({
                           action: "clearAiFlag",
                           projectId,
-                        }).catch((e) => setError(e.message))
+                        })
+                          .then(() => setMessage("AI flag cleared."))
+                          .catch((e) => setError(e.message))
                       }
                     >
                       Clear flag

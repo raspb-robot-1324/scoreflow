@@ -19,7 +19,13 @@ export const metadata: Metadata = {
   title: "BrébeufHx 10.0 Judging",
   description:
     "Peer voting and judge rubric scoring for BrébeufHx 10.0 — adapted from Hack Club Podium.",
-  icons: { icon: "/favicon.ico" },
+  icons: {
+    icon: [
+      { url: "/favicon-32.png", sizes: "32x32", type: "image/png" },
+      { url: "/logo.png", sizes: "any", type: "image/png" },
+    ],
+    apple: [{ url: "/apple-touch-icon.png", sizes: "180x180" }],
+  },
 };
 
 export default async function RootLayout({

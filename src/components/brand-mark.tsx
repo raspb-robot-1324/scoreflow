@@ -3,50 +3,47 @@ import { cn } from "@/lib/utils";
 
 export function BrandMark({
   className,
-  size = 36,
+  size = 44,
   tone = "light",
+  showEdition = true,
 }: {
   className?: string;
   size?: number;
   tone?: "light" | "dark";
+  /** Show 10.0 beside the wordmark. */
+  showEdition?: boolean;
 }) {
+  // Logo is a square wordmark (brain + BREBEUFHX). On dark surfaces, sit it
+  // on a light plate so the dark lettering stays readable.
+  const onDark = tone === "light";
+
   return (
-    <span
-      className={cn(
-        "inline-flex items-center gap-2 font-semibold tracking-tight",
-        tone === "light" ? "text-white" : "text-sky-950",
-        className,
-      )}
-    >
-      <Image
-        src="/logo.svg"
-        alt="BrébeufHx"
-        width={size}
-        height={size}
-        className="drop-shadow-sm"
-        priority
-      />
-      <span className="font-display text-lg md:text-xl">
-        Brébeuf
+    <span className={cn("inline-flex items-center gap-2", className)}>
+      <span
+        className={cn(
+          "inline-flex items-center justify-center overflow-hidden",
+          onDark && "rounded-lg bg-white/95 p-1 shadow-sm ring-1 ring-white/40",
+        )}
+      >
+        <Image
+          src="/logo.png"
+          alt="BrébeufHx"
+          width={size}
+          height={size}
+          className="object-contain"
+          priority
+        />
+      </span>
+      {showEdition ? (
         <span
           className={cn(
-            "bg-clip-text text-transparent",
-            tone === "light"
-              ? "bg-gradient-to-r from-sky-100 to-cyan-200"
-              : "bg-gradient-to-r from-sky-600 to-cyan-500",
-          )}
-        >
-          Hx
-        </span>
-        <span
-          className={cn(
-            "ml-1 text-sm font-medium",
-            tone === "light" ? "text-sky-100/80" : "text-sky-700/80",
+            "font-display text-sm font-semibold tracking-wide md:text-base",
+            onDark ? "text-sky-100/90" : "text-sky-800/80",
           )}
         >
           10.0
         </span>
-      </span>
+      ) : null}
     </span>
   );
 }

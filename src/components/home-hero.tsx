@@ -56,12 +56,21 @@ export function HomeHero({
         </div>
 
         <div className="my-auto max-w-3xl py-16">
-          <p className="rise-in mb-4 inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/10 px-3 py-1 text-sm text-sky-50">
-            <Image src="/logo.svg" alt="" width={18} height={18} />
+          <div className="rise-in mb-6 inline-flex items-center rounded-2xl bg-white/95 p-3 shadow-lg ring-1 ring-white/50">
+            <Image
+              src="/logo.png"
+              alt="BrébeufHx"
+              width={220}
+              height={220}
+              className="h-auto w-[min(52vw,220px)] object-contain"
+              priority
+            />
+          </div>
+          <p className="rise-in mb-4 text-sm font-medium uppercase tracking-[0.2em] text-sky-50/90">
             {t("home.eyebrow")}
           </p>
-          <h1 className="rise-in-delay-1 font-display text-5xl font-bold leading-[1.05] tracking-tight md:text-7xl">
-            BrébeufHx 10.0
+          <h1 className="rise-in-delay-1 font-display text-4xl font-bold leading-[1.05] tracking-tight md:text-6xl">
+            10.0 Judging
           </h1>
           <p className="rise-in-delay-2 mt-5 max-w-xl text-lg text-sky-50/90 md:text-xl">
             {t("home.blurb")}

@@ -26,7 +26,7 @@ export function SiteHeader({ user }: { user: SessionUser | null }) {
     {
       href: "/leaderboard",
       label: t("nav.leaderboard"),
-      roles: ["admin", "judge", "participant", "voter", "unassigned", "*"],
+      roles: ["admin", "judge", "participant", "unassigned", "*"],
     },
     {
       href: "/join",

@@ -8,6 +8,33 @@ import { buildLeaderboard } from "@/lib/scoring";
 export default async function LeaderboardPage() {
   const user = await getSessionUser();
   const db = await readDb();
+
+  if (user?.role === "voter") {
+    return (
+      <div className="min-h-screen">
+        <SiteHeader user={user} />
+        <main className="mx-auto max-w-3xl px-4 py-16 md:px-6">
+          <div className="bhx-panel p-6 md:p-8">
+            <h1 className="font-display text-3xl font-bold text-sky-950">
+              Leaderboard hidden
+            </h1>
+            <p className="mt-3 text-sky-900/70">
+              Peer voters can&apos;t view rankings while voting is underway —
+              that keeps ballots independent. Cast your top-3 on the vote page
+              instead.
+            </p>
+            <Link
+              href="/vote"
+              className="mt-6 inline-flex rounded-full bg-sky-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-sky-800"
+            >
+              Go to peer vote
+            </Link>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
   const event = user ? getUserEvent(db, user) : db.events[0];
   const rows = event ? buildLeaderboard(db, event.id) : [];
 
@@ -25,7 +52,7 @@ export default async function LeaderboardPage() {
                 {event.name}: voting-track peer votes contribute{" "}
                 {event.peerVotePoints} point each (top {event.peerVoteLimit}).
                 Presenters do not vote. Judge scores are normalized 0–100 and
-                added for a combined ranking.
+                added for a combined ranking. Peer voters cannot view this page.
               </>
             ) : (
               "No event yet."

@@ -10,11 +10,13 @@ export function HomeHero({
   eventName,
   phase,
   signedIn,
+  showLeaderboard = true,
 }: {
   href: string;
   eventName?: string;
   phase?: string;
   signedIn: boolean;
+  showLeaderboard?: boolean;
 }) {
   const { t } = useI18n();
 
@@ -74,12 +76,14 @@ export function HomeHero({
             >
               {t("home.gallery")}
             </Link>
-            <Link
-              href="/leaderboard"
-              className="rounded-full border-2 border-white/50 px-6 py-3 text-base font-semibold text-white/90 transition hover:bg-white/10"
-            >
-              {t("home.leaderboard")}
-            </Link>
+            {showLeaderboard ? (
+              <Link
+                href="/leaderboard"
+                className="rounded-full border-2 border-white/50 px-6 py-3 text-base font-semibold text-white/90 transition hover:bg-white/10"
+              >
+                {t("home.leaderboard")}
+              </Link>
+            ) : null}
           </div>
           <p className="mt-6 text-sm text-sky-100/80">
             {eventName ? (

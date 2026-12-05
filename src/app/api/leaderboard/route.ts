@@ -6,6 +6,13 @@ import { buildLeaderboard } from "@/lib/scoring";
 export async function GET(request: Request) {
   const db = await readDb();
   const user = await getSessionUser();
+  if (user?.role === "voter") {
+    return NextResponse.json(
+      { error: "Voters cannot view the leaderboard." },
+      { status: 403 },
+    );
+  }
+
   const url = new URL(request.url);
   const eventId =
     url.searchParams.get("eventId") ||

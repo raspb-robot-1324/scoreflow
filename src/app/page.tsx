@@ -18,6 +18,7 @@ export default async function HomePage() {
         signedIn={Boolean(user)}
         eventName={event?.name}
         phase={event?.phase}
+        showLeaderboard={user?.role !== "voter"}
       />
     </main>
   );

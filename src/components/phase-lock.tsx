@@ -28,14 +28,6 @@ export function PhaseLockScreen({
           </h1>
           <p className="mt-3 text-sky-900/70">{message}</p>
           <div className="mt-6 flex flex-wrap gap-3">
-            {user?.trueRole === "admin" || user?.role === "admin" ? (
-              <Link
-                href="/admin"
-                className="inline-flex rounded-full bg-sky-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-sky-800"
-              >
-                Open admin
-              </Link>
-            ) : null}
             <Link
               href={homeHref}
               className="inline-flex rounded-full border border-sky-300 bg-white px-5 py-2.5 text-sm font-semibold text-sky-800 hover:bg-sky-50"

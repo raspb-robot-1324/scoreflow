@@ -54,7 +54,8 @@ Toggle **EN / FR** in the header. Copy covers nav, home, gallery, and judge prog
 
 | Command | Purpose |
 |---|---|
-| `npm run dev` | Dev server on **4310** |
+| `npm run dev` | Dev server on **4310** (webpack; avoids a Turbopack `performance.measure` overlay bug) |
+| `npm run dev:turbo` | Same with Turbopack |
 | `npm run lint` | ESLint |
 | `npm run test` | Vitest |
 | `npm run build` / `npm start` | Production |

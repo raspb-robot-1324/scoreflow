@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
 import { SiteHeader } from "@/components/site-header";
 import { CheckDetails } from "@/components/check-badges";
 import { RevalidateButton } from "@/components/revalidate-button";
@@ -18,7 +17,31 @@ export default async function ProjectPage({
   const { id } = await params;
   const db = await readDb();
   const project = getProject(db, id);
-  if (!project) notFound();
+  // Soft 404 — avoid next/navigation notFound(), which can trip a Next 16
+  // Turbopack performance.measure TypeError in development.
+  if (!project) {
+    return (
+      <div className="min-h-screen">
+        <SiteHeader user={user} />
+        <main className="mx-auto max-w-3xl px-4 py-16 md:px-6">
+          <div className="bhx-panel p-6 md:p-8">
+            <h1 className="font-display text-3xl font-bold text-sky-950">
+              Project not found
+            </h1>
+            <p className="mt-3 text-sky-900/70">
+              That submission isn&apos;t in this event, or the link is wrong.
+            </p>
+            <Link
+              href={user ? "/dashboard" : "/gallery"}
+              className="mt-6 inline-flex rounded-full bg-sky-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-sky-800"
+            >
+              Back to {user ? "projects" : "gallery"}
+            </Link>
+          </div>
+        </main>
+      </div>
+    );
+  }
 
   const members = db.users.filter((u) => project.memberIds.includes(u.id));
   const event = getEvent(db, project.eventId);

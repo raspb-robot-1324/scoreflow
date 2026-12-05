@@ -4,7 +4,8 @@
   "private": true,
   "description": "BrébeufHx 10.0 judging platform adapted from Hack Club Podium",
   "scripts": {
-    "dev": "next dev --turbopack --port 4310",
+    "dev": "next dev --webpack --port 4310",
+    "dev:turbo": "next dev --turbopack --port 4310",
     "build": "next build",
     "start": "next start --port 4310",
     "lint": "eslint src --max-warnings 0",

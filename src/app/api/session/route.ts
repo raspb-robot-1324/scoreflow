@@ -4,6 +4,7 @@ import {
   getSessionUser,
   setSessionCookie,
 } from "@/lib/auth";
+import { isDemoEnabled } from "@/lib/demo";
 import { getUser, getUserEvent, readDb, resetDb, usingSupabase } from "@/lib/db";
 import { buildOrganizerChecklist } from "@/lib/scoring";
 
@@ -11,9 +12,11 @@ export async function GET() {
   const user = await getSessionUser();
   const db = await readDb();
   const event = user ? getUserEvent(db, user) : db.events[0];
+  const demo = isDemoEnabled();
   return NextResponse.json({
     user,
     backend: usingSupabase() ? "supabase" : "local",
+    demo,
     event: event ?? null,
     events: db.events.map((e) => ({
       id: e.id,
@@ -22,14 +25,16 @@ export async function GET() {
       phase: e.phase,
     })),
     checklist: event ? buildOrganizerChecklist(db, event.id) : null,
-    demoUsers: db.users.map((u) => ({
-      id: u.id,
-      name: u.name,
-      email: u.email,
-      role: u.role,
-      eventId: u.eventId,
-      projectId: u.projectId,
-    })),
+    demoUsers: demo
+      ? db.users.map((u) => ({
+          id: u.id,
+          name: u.name,
+          email: u.email,
+          role: u.role,
+          eventId: u.eventId,
+          projectId: u.projectId,
+        }))
+      : [],
   });
 }
 
@@ -40,6 +45,12 @@ export async function POST(request: Request) {
   };
 
   if (body.action === "reset") {
+    if (!isDemoEnabled()) {
+      return NextResponse.json(
+        { error: "Demo reset is disabled for the live event." },
+        { status: 403 },
+      );
+    }
     await resetDb();
     await clearSessionCookie();
     return NextResponse.json({ ok: true, reset: true });
@@ -48,6 +59,13 @@ export async function POST(request: Request) {
   if (body.action === "logout") {
     await clearSessionCookie();
     return NextResponse.json({ ok: true });
+  }
+
+  if (!isDemoEnabled()) {
+    return NextResponse.json(
+      { error: "Demo persona login is disabled. Sign in with email." },
+      { status: 403 },
+    );
   }
 
   if (!body.userId) {

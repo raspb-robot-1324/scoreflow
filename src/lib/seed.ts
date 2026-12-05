@@ -305,6 +305,7 @@ export function createSeedDatabase(): AppDatabase {
     participantJoinCode: "BHX-HACK",
     voterJoinCode: "BHX-VOTE",
     judgeInviteCode: "BHX-JUDGE",
+    organizerJoinCode: "BHX-ORG",
     peerVoteLimit: 3,
     peerVotePoints: 1,
     rubric: defaultRubric(),

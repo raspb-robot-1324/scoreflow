@@ -108,6 +108,8 @@ export interface EventConfig {
   voterJoinCode: string;
   /** Shared with designated judges. */
   judgeInviteCode: string;
+  /** Shared with co-organizers (promotes to admin). */
+  organizerJoinCode: string;
   peerVoteLimit: number;
   peerVotePoints: number;
   rubric: RubricCriterion[];

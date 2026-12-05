@@ -23,6 +23,7 @@ type EventRow = {
   participant_join_code: string;
   voter_join_code: string;
   judge_invite_code: string;
+  organizer_join_code: string | null;
   peer_vote_limit: number;
   peer_vote_points: number;
   rubric: RubricCriterion[];
@@ -82,6 +83,7 @@ function mapEvent(row: EventRow): EventConfig {
     participantJoinCode: row.participant_join_code,
     voterJoinCode: row.voter_join_code,
     judgeInviteCode: row.judge_invite_code,
+    organizerJoinCode: row.organizer_join_code || "BHX-ORG",
     peerVoteLimit: row.peer_vote_limit,
     peerVotePoints: row.peer_vote_points,
     rubric: row.rubric ?? [],
@@ -221,6 +223,7 @@ export async function writeSupabaseDb(db: AppDatabase): Promise<void> {
         participant_join_code: e.participantJoinCode,
         voter_join_code: e.voterJoinCode,
         judge_invite_code: e.judgeInviteCode,
+        organizer_join_code: e.organizerJoinCode,
         peer_vote_limit: e.peerVoteLimit,
         peer_vote_points: e.peerVotePoints,
         rubric: e.rubric,

@@ -16,7 +16,7 @@ npm run test
 npm run lint
 ```
 
-## Supabase
+## Supabase (live event)
 
 When `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` are set, the app uses:
 
@@ -24,16 +24,12 @@ When `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` are set, the
 - **Postgres** for events, profiles, projects, votes, scores
 - **Storage** bucket `project-images` for gallery uploads
 
-Without those env vars, it falls back to a local JSON store in `/data`.
+Set `NEXT_PUBLIC_ENABLE_DEMO=false` (default) to hide demo personas.  
+Set `ORGANIZER_EMAIL` so that address becomes admin on signup.
 
-Demo accounts (password `brebeufhx-demo`):
+Without Supabase env vars, it falls back to a local JSON store in `/data`.
 
-| Role | Email |
-|---|---|
-| Admin | organizer@brebeufhackathon.com |
-| Judge | camille@brebeufhackathon.com |
-| Voter | riley.voter@example.com |
-| Presenter | maya@example.com |
+Local demo personas only when `NEXT_PUBLIC_ENABLE_DEMO=true`.
 
 ## How people get in
 

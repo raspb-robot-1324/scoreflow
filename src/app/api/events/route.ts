@@ -51,6 +51,7 @@ export async function POST(request: Request) {
     participantJoinCode: makeCode("HACK"),
     voterJoinCode: makeCode("VOTE"),
     judgeInviteCode: makeCode("JUDGE"),
+    organizerJoinCode: makeCode("ORG"),
     peerVoteLimit: body.peerVoteLimit && body.peerVoteLimit > 0 ? body.peerVoteLimit : 3,
     peerVotePoints:
       body.peerVotePoints && body.peerVotePoints > 0 ? body.peerVotePoints : 1,
@@ -115,6 +116,7 @@ export async function PATCH(request: Request) {
       event.participantJoinCode = makeCode("HACK");
       event.voterJoinCode = makeCode("VOTE");
       event.judgeInviteCode = makeCode("JUDGE");
+      event.organizerJoinCode = makeCode("ORG");
     }
     event.updatedAt = new Date().toISOString();
   });

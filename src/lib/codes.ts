@@ -9,7 +9,7 @@ export function normalizeCode(code: string): string {
   return code.trim().toUpperCase().replace(/\s+/g, "");
 }
 
-export type CodeKind = "participant" | "voter" | "judge";
+export type CodeKind = "participant" | "voter" | "judge" | "organizer";
 
 export function resolveJoinCode(
   db: AppDatabase,
@@ -26,6 +26,9 @@ export function resolveJoinCode(
     if (normalizeCode(event.judgeInviteCode) === code) {
       return { event, kind: "judge" };
     }
+    if (normalizeCode(event.organizerJoinCode) === code) {
+      return { event, kind: "organizer" };
+    }
   }
   return null;
 }
@@ -33,6 +36,7 @@ export function resolveJoinCode(
 export function roleForCodeKind(kind: CodeKind): Role {
   if (kind === "participant") return "participant";
   if (kind === "voter") return "voter";
+  if (kind === "organizer") return "admin";
   return "judge";
 }
 

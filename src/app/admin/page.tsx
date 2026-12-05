@@ -274,7 +274,7 @@ export default function AdminPage() {
               <h2 className="font-display text-xl font-semibold text-sky-950">
                 Track codes — share carefully
               </h2>
-              <div className="mt-4 grid gap-3 md:grid-cols-3">
+              <div className="mt-4 grid gap-3 md:grid-cols-2 lg:grid-cols-4">
                 <CodeCard
                   title="Presenters"
                   hint="Hackers who submit projects (no peer voting)"
@@ -289,6 +289,11 @@ export default function AdminPage() {
                   title="Judges"
                   hint="Designated rubric scorers"
                   code={event.judgeInviteCode}
+                />
+                <CodeCard
+                  title="Organizers"
+                  hint="Co-admins — keep this private"
+                  code={event.organizerJoinCode}
                 />
               </div>
               <Button

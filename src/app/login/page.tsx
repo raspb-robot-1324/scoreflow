@@ -26,11 +26,12 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [mode, setMode] = useState<"signin" | "register">("register");
+  const [mode, setMode] = useState<"signin" | "register">("signin");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [backend, setBackend] = useState<"local" | "supabase">("local");
+  const [demo, setDemo] = useState(false);
 
   useEffect(() => {
     fetch("/api/session")
@@ -38,9 +39,11 @@ export default function LoginPage() {
       .then((data) => {
         if (data.user) {
           if (data.user.role === "unassigned") router.replace("/join");
+          else if (data.user.role === "admin") router.replace("/admin");
           else router.replace("/dashboard");
           return;
         }
+        setDemo(Boolean(data.demo));
         setUsers(data.demoUsers ?? []);
         setBackend(data.backend === "supabase" ? "supabase" : "local");
       })
@@ -93,7 +96,8 @@ export default function LoginPage() {
       );
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Auth failed");
-      if (data.user?.role === "unassigned") router.push("/join");
+      if (data.user?.role === "admin") router.push("/admin");
+      else if (data.user?.role === "unassigned") router.push("/join");
       else router.push("/dashboard");
       router.refresh();
     } catch (err) {
@@ -113,10 +117,8 @@ export default function LoginPage() {
           Sign in to BrébeufHx Judging
         </h1>
         <p className="mt-2 max-w-2xl text-sky-900/70">
-          Presenters and voters are different tracks. Create an account, then
-          enter the code your organizer gave you —{" "}
-          <strong>HACK</strong> to present, <strong>VOTE</strong> to peer-vote
-          from the other track, or <strong>JUDGE</strong> for designated judges.
+          Create an account, then enter the code your organizer gave you —
+          presenter, voter, judge, or organizer.
         </p>
 
         <form onSubmit={submitAccount} className="mt-6 grid gap-3 md:max-w-md">
@@ -162,22 +164,16 @@ export default function LoginPage() {
             />
           </div>
           <div>
-            <Label htmlFor="password">
-              Password{backend === "supabase" ? " *" : " (optional)"}
-            </Label>
+            <Label htmlFor="password">Password *</Label>
             <Input
               id="password"
               type="password"
               className="mt-1"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              required={backend === "supabase" && mode === "register"}
-              minLength={backend === "supabase" ? 6 : undefined}
-              placeholder={
-                backend === "supabase"
-                  ? "At least 6 characters"
-                  : "Leave blank for local demo login"
-              }
+              required={backend === "supabase" || !demo}
+              minLength={6}
+              placeholder="At least 6 characters"
             />
           </div>
           <Button
@@ -189,28 +185,14 @@ export default function LoginPage() {
               ? "Working…"
               : mode === "register"
                 ? "Create account"
-                : "Sign in with email"}
+                : "Sign in"}
           </Button>
           <p className="text-xs text-sky-800/60">
-            {backend === "supabase" ? (
-              <>
-                Connected to Supabase Auth + DB. Demo personas use password{" "}
-                <code className="rounded bg-sky-50 px-1">brebeufhx-demo</code>.
-                After signup, open{" "}
-                <Link className="underline" href="/join">
-                  /join
-                </Link>{" "}
-                with your track code.
-              </>
-            ) : (
-              <>
-                Passwordless local demo mode. After account creation, go to{" "}
-                <Link className="underline" href="/join">
-                  /join
-                </Link>{" "}
-                with your track code.
-              </>
-            )}
+            After signup, open{" "}
+            <Link className="underline" href="/join">
+              /join
+            </Link>{" "}
+            with your track code (unless you are the organizer account).
           </p>
         </form>
 
@@ -220,63 +202,7 @@ export default function LoginPage() {
           </p>
         )}
 
-        <div className="mt-10 border-t border-sky-100 pt-8">
-          <h2 className="font-display text-xl font-semibold text-sky-950">
-            Quick demo personas
-          </h2>
-          <p className="mt-1 text-sm text-sky-800/70">
-            Seeded accounts for testing. Notice voters are not presenters.
-          </p>
-          {loading ? (
-            <p className="mt-4 text-sky-800/70">Loading…</p>
-          ) : (
-            <div className="mt-6 space-y-8">
-              {grouped.map((group) => (
-                <section key={group.role}>
-                  <div className="mb-3 flex items-center gap-3">
-                    <Badge className="capitalize bg-sky-700 text-white">
-                      {group.role}
-                    </Badge>
-                    <p className="text-sm text-sky-900/65">
-                      {roleCopy[group.role]}
-                    </p>
-                  </div>
-                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                    {group.users.slice(0, 6).map((user) => (
-                      <button
-                        key={user.id}
-                        type="button"
-                        disabled={busy === user.id}
-                        onClick={() => demoSignIn(user.id)}
-                        className="rounded-xl border border-sky-200 bg-white/80 p-4 text-left transition hover:-translate-y-0.5 hover:border-sky-400 hover:shadow-md disabled:opacity-60"
-                      >
-                        <p className="font-semibold text-sky-950">{user.name}</p>
-                        <p className="mt-1 text-xs text-sky-800/60">
-                          {user.email}
-                        </p>
-                      </button>
-                    ))}
-                  </div>
-                </section>
-              ))}
-            </div>
-          )}
-        </div>
-
-        <div className="mt-8 flex flex-wrap gap-3">
-          <Button
-            variant="outline"
-            onClick={async () => {
-              await fetch("/api/session", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ action: "reset" }),
-              });
-              window.location.reload();
-            }}
-          >
-            Reset demo data
-          </Button>
+        <div className="mt-8">
           <Link
             href="/join"
             className="inline-flex h-8 items-center rounded-lg border border-sky-200 bg-white px-3 text-sm font-medium text-sky-900 hover:bg-sky-50"
@@ -284,6 +210,67 @@ export default function LoginPage() {
             I have a join code
           </Link>
         </div>
+
+        {demo ? (
+          <div className="mt-10 border-t border-sky-100 pt-8">
+            <h2 className="font-display text-xl font-semibold text-sky-950">
+              Quick demo personas
+            </h2>
+            <p className="mt-1 text-sm text-sky-800/70">
+              Local testing only. Disabled for the live event.
+            </p>
+            {loading ? (
+              <p className="mt-4 text-sky-800/70">Loading…</p>
+            ) : (
+              <div className="mt-6 space-y-8">
+                {grouped.map((group) => (
+                  <section key={group.role}>
+                    <div className="mb-3 flex items-center gap-3">
+                      <Badge className="capitalize bg-sky-700 text-white">
+                        {group.role}
+                      </Badge>
+                      <p className="text-sm text-sky-900/65">
+                        {roleCopy[group.role]}
+                      </p>
+                    </div>
+                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                      {group.users.slice(0, 6).map((user) => (
+                        <button
+                          key={user.id}
+                          type="button"
+                          disabled={busy === user.id}
+                          onClick={() => demoSignIn(user.id)}
+                          className="rounded-xl border border-sky-200 bg-white/80 p-4 text-left transition hover:-translate-y-0.5 hover:border-sky-400 hover:shadow-md disabled:opacity-60"
+                        >
+                          <p className="font-semibold text-sky-950">
+                            {user.name}
+                          </p>
+                          <p className="mt-1 text-xs text-sky-800/60">
+                            {user.email}
+                          </p>
+                        </button>
+                      ))}
+                    </div>
+                  </section>
+                ))}
+              </div>
+            )}
+            <Button
+              variant="outline"
+              className="mt-6"
+              onClick={async () => {
+                await fetch("/api/session", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ action: "reset" }),
+                });
+                window.location.reload();
+              }}
+            >
+              Reset demo data
+            </Button>
+          </div>
+        ) : null}
       </div>
     </main>
   );

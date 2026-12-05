@@ -15,10 +15,12 @@ export default function JoinPage() {
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [demo, setDemo] = useState(false);
   const [seedHints, setSeedHints] = useState<{
     participantJoinCode?: string;
     voterJoinCode?: string;
     judgeInviteCode?: string;
+    organizerJoinCode?: string;
   } | null>(null);
 
   useEffect(() => {
@@ -30,11 +32,17 @@ export default function JoinPage() {
           return;
         }
         setUser(data.user);
-        if (data.event) {
+        setDemo(Boolean(data.demo));
+        if (data.user.role === "admin") {
+          router.replace("/admin");
+          return;
+        }
+        if (data.demo && data.event) {
           setSeedHints({
             participantJoinCode: data.event.participantJoinCode,
             voterJoinCode: data.event.voterJoinCode,
             judgeInviteCode: data.event.judgeInviteCode,
+            organizerJoinCode: data.event.organizerJoinCode,
           });
         }
       });
@@ -56,7 +64,7 @@ export default function JoinPage() {
       setMessage(data.message);
       setUser(data.user);
       setTimeout(() => {
-        router.push("/dashboard");
+        router.push(data.user?.role === "admin" ? "/admin" : "/dashboard");
         router.refresh();
       }, 700);
     } catch (err) {
@@ -89,6 +97,9 @@ export default function JoinPage() {
           <li>
             <strong>Judge code</strong> — designated rubric scoring
           </li>
+          <li>
+            <strong>Organizer code</strong> — co-admins (private)
+          </li>
         </ul>
 
         <form onSubmit={submit} className="mt-6 space-y-3">
@@ -99,7 +110,7 @@ export default function JoinPage() {
               className="mt-1 font-mono uppercase"
               value={code}
               onChange={(e) => setCode(e.target.value)}
-              placeholder="BHX-VOTE"
+              placeholder="Ask your organizer"
               required
             />
           </div>
@@ -112,7 +123,7 @@ export default function JoinPage() {
           </Button>
         </form>
 
-        {seedHints && (
+        {demo && seedHints ? (
           <p className="mt-4 rounded-lg border border-sky-100 bg-sky-50 px-3 py-2 text-xs text-sky-800/80">
             Demo codes — presenters:{" "}
             <span className="font-mono">{seedHints.participantJoinCode}</span>
@@ -121,7 +132,7 @@ export default function JoinPage() {
             {" · "}judges:{" "}
             <span className="font-mono">{seedHints.judgeInviteCode}</span>
           </p>
-        )}
+        ) : null}
 
         {error && (
           <p className="mt-4 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">

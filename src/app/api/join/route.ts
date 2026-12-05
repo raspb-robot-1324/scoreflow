@@ -8,6 +8,7 @@ import { getUser, readDb, updateDb } from "@/lib/db";
  * - participantJoinCode → presenting track
  * - voterJoinCode → unrelated voting track
  * - judgeInviteCode → designated judges
+ * - organizerJoinCode → co-organizer (admin)
  */
 export async function POST(request: Request) {
   const session = await getSessionUser();
@@ -63,9 +64,11 @@ export async function POST(request: Request) {
     );
   }
 
+  const nextRole = roleForCodeKind(resolved.kind);
+
   if (
     current.role !== "unassigned" &&
-    current.role !== roleForCodeKind(resolved.kind) &&
+    current.role !== nextRole &&
     current.eventId === resolved.event.id
   ) {
     return NextResponse.json(
@@ -76,7 +79,6 @@ export async function POST(request: Request) {
     );
   }
 
-  const nextRole = roleForCodeKind(resolved.kind);
   const updated = await updateDb((draft) => {
     const u = draft.users.find((x) => x.id === session.id);
     if (!u) return;
@@ -96,6 +98,8 @@ export async function POST(request: Request) {
         ? "Joined the presenting track. Create or join a project team next."
         : nextRole === "voter"
           ? "Joined the voting track. You can vote when the organizer opens voting — you do not submit a project."
-          : "Joined as a judge. Wait for project assignments from organizers.",
+          : nextRole === "admin"
+            ? "Joined as an organizer. Open Admin to manage the event."
+            : "Joined as a judge. Wait for project assignments from organizers.",
   });
 }

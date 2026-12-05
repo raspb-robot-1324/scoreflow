@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
 import { randomUUID } from "crypto";
 import { setSessionCookie } from "@/lib/auth";
+import { getOrganizerBootstrapEmail } from "@/lib/demo";
 import { readDb, updateDb, usingSupabase } from "@/lib/db";
 import { createDataSupabase } from "@/lib/supabase/server";
+import type { Role } from "@/lib/types";
 
 export async function POST(request: Request) {
   const body = (await request.json()) as {
@@ -20,6 +22,9 @@ export async function POST(request: Request) {
       { status: 400 },
     );
   }
+
+  const bootstrapEmail = getOrganizerBootstrapEmail();
+  const isOrganizer = Boolean(bootstrapEmail && email === bootstrapEmail);
 
   if (usingSupabase()) {
     if (!password || password.length < 6) {
@@ -40,9 +45,27 @@ export async function POST(request: Request) {
         { status: 400 },
       );
     }
+
+    let role: Role = "unassigned";
+    let eventId: string | undefined;
+    if (isOrganizer) {
+      role = "admin";
+      const { data: events } = await sb
+        .from("events")
+        .select("id")
+        .order("created_at", { ascending: true })
+        .limit(1);
+      eventId = events?.[0]?.id;
+    }
+
     await sb
       .from("profiles")
-      .update({ name, email, role: "unassigned" })
+      .update({
+        name,
+        email,
+        role,
+        event_id: eventId ?? null,
+      })
       .eq("id", data.user.id);
 
     await setSessionCookie(data.user.id);
@@ -51,9 +74,12 @@ export async function POST(request: Request) {
         id: data.user.id,
         name,
         email,
-        role: "unassigned" as const,
+        role,
+        eventId,
       },
-      next: "Enter an event code to join as presenter, voter, or judge.",
+      next: isOrganizer
+        ? "Organizer account ready. Open Admin to run the event."
+        : "Enter an event code to join as presenter, voter, judge, or organizer.",
       backend: "supabase",
     });
   }
@@ -74,7 +100,8 @@ export async function POST(request: Request) {
     id: `user-${randomUUID().slice(0, 8)}`,
     name,
     email,
-    role: "unassigned" as const,
+    role: (isOrganizer ? "admin" : "unassigned") as Role,
+    eventId: isOrganizer ? db.events[0]?.id : undefined,
   };
 
   await updateDb((draft) => {
@@ -84,7 +111,9 @@ export async function POST(request: Request) {
 
   return NextResponse.json({
     user,
-    next: "Enter an event code to join as presenter, voter, or judge.",
+    next: isOrganizer
+      ? "Organizer account ready. Open Admin to run the event."
+      : "Enter an event code to join as presenter, voter, judge, or organizer.",
     backend: "local",
   });
 }

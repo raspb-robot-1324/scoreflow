@@ -1,0 +1,99 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 210 40% 98%;
+    --foreground: 201 80% 18%;
+    --card: 0 0% 100%;
+    --card-foreground: 201 80% 18%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 201 80% 18%;
+    --primary: 199 89% 48%;
+    --primary-foreground: 210 40% 98%;
+    --secondary: 199 70% 94%;
+    --secondary-foreground: 201 80% 24%;
+    --muted: 204 40% 94%;
+    --muted-foreground: 201 30% 40%;
+    --accent: 199 85% 92%;
+    --accent-foreground: 201 80% 24%;
+    --destructive: 0 72% 51%;
+    --border: 199 30% 85%;
+    --input: 199 30% 85%;
+    --ring: 199 89% 48%;
+    --radius: 0.75rem;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply min-h-screen text-foreground antialiased;
+    background:
+      radial-gradient(ellipse 80% 50% at 20% -10%, rgba(125, 211, 252, 0.45), transparent 55%),
+      radial-gradient(ellipse 60% 40% at 90% 0%, rgba(14, 165, 233, 0.28), transparent 50%),
+      linear-gradient(180deg, #e0f2fe 0%, #f8fbff 42%, #eff6ff 100%);
+    background-attachment: fixed;
+  }
+}
+
+@layer utilities {
+  .bhx-panel {
+    @apply rounded-2xl border border-sky-900/10 bg-white/70 shadow-[0_10px_40px_rgba(3,105,161,0.08)] backdrop-blur-md;
+  }
+
+  .bhx-hero-surface {
+    background:
+      linear-gradient(135deg, rgba(56, 189, 248, 0.92), rgba(3, 105, 161, 0.92)),
+      url("/social-banner.webp");
+    background-size: cover;
+    background-position: center;
+  }
+
+  .snowflake {
+    animation: snowfall linear infinite;
+    opacity: 0;
+  }
+
+  @keyframes snowfall {
+    0% {
+      transform: translateY(-10vh) rotate(0deg);
+      opacity: 0;
+    }
+    10% {
+      opacity: 0.85;
+    }
+    90% {
+      opacity: 0.85;
+    }
+    100% {
+      transform: translateY(110vh) rotate(360deg);
+      opacity: 0;
+    }
+  }
+
+  @keyframes rise-in {
+    from {
+      opacity: 0;
+      transform: translateY(18px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  .rise-in {
+    animation: rise-in 0.65s ease-out both;
+  }
+
+  .rise-in-delay-1 {
+    animation: rise-in 0.65s ease-out 0.12s both;
+  }
+
+  .rise-in-delay-2 {
+    animation: rise-in 0.65s ease-out 0.24s both;
+  }
+}

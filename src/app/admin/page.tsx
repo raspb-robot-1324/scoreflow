@@ -1,0 +1,469 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { SiteHeader } from "@/components/site-header";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Badge } from "@/components/ui/badge";
+import type {
+  EventConfig,
+  EventPhase,
+  JudgeAssignment,
+  LeaderboardEntry,
+  Project,
+  RubricCriterion,
+  SessionUser,
+  User,
+} from "@/lib/types";
+
+const phases: EventPhase[] = [
+  "draft",
+  "submission",
+  "voting",
+  "judging",
+  "closed",
+];
+
+export default function AdminPage() {
+  const router = useRouter();
+  const [user, setUser] = useState<SessionUser | null>(null);
+  const [event, setEvent] = useState<EventConfig | null>(null);
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [users, setUsers] = useState<User[]>([]);
+  const [assignments, setAssignments] = useState<JudgeAssignment[]>([]);
+  const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
+  const [rubric, setRubric] = useState<RubricCriterion[]>([]);
+  const [judgeId, setJudgeId] = useState("");
+  const [projectId, setProjectId] = useState("");
+  const [vetoReason, setVetoReason] = useState("");
+  const [aiNote, setAiNote] = useState("");
+  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  async function load() {
+    const session = await fetch("/api/session").then((r) => r.json());
+    if (!session.user) {
+      router.replace("/login");
+      return;
+    }
+    setUser(session.user);
+    if (session.user.role !== "admin") {
+      setError("Organizer tools require an admin demo account.");
+      setLoading(false);
+      return;
+    }
+    const data = await fetch("/api/admin").then((r) => r.json());
+    if (data.error) {
+      setError(data.error);
+      setLoading(false);
+      return;
+    }
+    setEvent(data.event);
+    setProjects(data.projects);
+    setUsers(data.users);
+    setAssignments(data.assignments);
+    setLeaderboard(data.leaderboard);
+    setRubric(data.event.rubric);
+    setJudgeId(data.users.find((u: User) => u.role === "judge")?.id || "");
+    setProjectId(data.projects[0]?.id || "");
+    setLoading(false);
+  }
+
+  useEffect(() => {
+    load().catch(() => {
+      setError("Failed to load admin console.");
+      setLoading(false);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [router]);
+
+  async function adminAction(payload: Record<string, unknown>) {
+    setMessage(null);
+    setError(null);
+    const res = await fetch("/api/admin", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Action failed");
+    await load();
+    setMessage("Saved.");
+  }
+
+  const judges = users.filter((u) => u.role === "judge" || u.role === "admin");
+
+  return (
+    <div className="min-h-screen">
+      <SiteHeader user={user} />
+      <main className="mx-auto max-w-6xl space-y-8 px-4 py-8 md:px-6">
+        <div>
+          <h1 className="font-display text-3xl font-bold text-sky-950 md:text-4xl">
+            Organizer console
+          </h1>
+          <p className="mt-2 max-w-2xl text-sky-900/70">
+            Control event phase, edit the judge rubric, assign judges, apply
+            vetoes, and flag excessive AI usage.
+          </p>
+        </div>
+
+        {loading && <p className="text-sky-800/70">Loading…</p>}
+        {error && (
+          <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
+            {error}
+          </p>
+        )}
+        {message && (
+          <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+            {message}
+          </p>
+        )}
+
+        {event && (
+          <>
+            <section className="bhx-panel p-5 md:p-6">
+              <h2 className="font-display text-xl font-semibold text-sky-950">
+                Event phase
+              </h2>
+              <p className="mt-1 text-sm text-sky-800/65">
+                Current: <span className="font-semibold capitalize">{event.phase}</span>
+              </p>
+              <div className="mt-4 flex flex-wrap gap-2">
+                {phases.map((phase) => (
+                  <Button
+                    key={phase}
+                    variant={event.phase === phase ? "default" : "outline"}
+                    className={
+                      event.phase === phase
+                        ? "bg-sky-700 text-white capitalize"
+                        : "capitalize"
+                    }
+                    onClick={() =>
+                      adminAction({ action: "setPhase", phase }).catch((e) =>
+                        setError(e.message),
+                      )
+                    }
+                  >
+                    {phase}
+                  </Button>
+                ))}
+              </div>
+            </section>
+
+            <section className="bhx-panel p-5 md:p-6">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="font-display text-xl font-semibold text-sky-950">
+                  Score rubric
+                </h2>
+                <Button
+                  variant="outline"
+                  onClick={() =>
+                    adminAction({ action: "resetRubric" }).catch((e) =>
+                      setError(e.message),
+                    )
+                  }
+                >
+                  Reset defaults
+                </Button>
+              </div>
+              <div className="mt-4 space-y-4">
+                {rubric.map((criterion, index) => (
+                  <div
+                    key={criterion.id}
+                    className="grid gap-3 rounded-xl border border-sky-100 bg-white/70 p-4 md:grid-cols-4"
+                  >
+                    <div className="md:col-span-2">
+                      <Label>Name</Label>
+                      <Input
+                        className="mt-1"
+                        value={criterion.name}
+                        onChange={(e) => {
+                          const next = [...rubric];
+                          next[index] = { ...criterion, name: e.target.value };
+                          setRubric(next);
+                        }}
+                      />
+                    </div>
+                    <div>
+                      <Label>Max score</Label>
+                      <Input
+                        className="mt-1"
+                        type="number"
+                        value={criterion.maxScore}
+                        onChange={(e) => {
+                          const next = [...rubric];
+                          next[index] = {
+                            ...criterion,
+                            maxScore: Number(e.target.value),
+                          };
+                          setRubric(next);
+                        }}
+                      />
+                    </div>
+                    <div>
+                      <Label>Weight</Label>
+                      <Input
+                        className="mt-1"
+                        type="number"
+                        step="0.25"
+                        value={criterion.weight}
+                        onChange={(e) => {
+                          const next = [...rubric];
+                          next[index] = {
+                            ...criterion,
+                            weight: Number(e.target.value),
+                          };
+                          setRubric(next);
+                        }}
+                      />
+                    </div>
+                    <div className="md:col-span-4">
+                      <Label>Description</Label>
+                      <Textarea
+                        className="mt-1"
+                        value={criterion.description}
+                        onChange={(e) => {
+                          const next = [...rubric];
+                          next[index] = {
+                            ...criterion,
+                            description: e.target.value,
+                          };
+                          setRubric(next);
+                        }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <Button
+                  variant="outline"
+                  onClick={() =>
+                    setRubric((prev) => [
+                      ...prev,
+                      {
+                        id: `crit-${Date.now()}`,
+                        name: "New criterion",
+                        description: "",
+                        maxScore: 10,
+                        weight: 1,
+                      },
+                    ])
+                  }
+                >
+                  Add criterion
+                </Button>
+                <Button
+                  className="bg-sky-700 text-white hover:bg-sky-800"
+                  onClick={() =>
+                    adminAction({ action: "setRubric", rubric }).catch((e) =>
+                      setError(e.message),
+                    )
+                  }
+                >
+                  Save rubric
+                </Button>
+              </div>
+            </section>
+
+            <section className="bhx-panel p-5 md:p-6">
+              <h2 className="font-display text-xl font-semibold text-sky-950">
+                Assign judges
+              </h2>
+              <div className="mt-4 grid gap-3 md:grid-cols-3">
+                <div>
+                  <Label>Judge</Label>
+                  <select
+                    className="mt-1 w-full rounded-lg border border-sky-200 bg-white px-3 py-2 text-sm"
+                    value={judgeId}
+                    onChange={(e) => setJudgeId(e.target.value)}
+                  >
+                    {judges.map((j) => (
+                      <option key={j.id} value={j.id}>
+                        {j.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <Label>Project</Label>
+                  <select
+                    className="mt-1 w-full rounded-lg border border-sky-200 bg-white px-3 py-2 text-sm"
+                    value={projectId}
+                    onChange={(e) => setProjectId(e.target.value)}
+                  >
+                    {projects.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="flex items-end gap-2">
+                  <Button
+                    className="bg-sky-700 text-white hover:bg-sky-800"
+                    onClick={() =>
+                      adminAction({
+                        action: "assignJudge",
+                        judgeId,
+                        projectId,
+                      }).catch((e) => setError(e.message))
+                    }
+                  >
+                    Assign
+                  </Button>
+                  <Button
+                    variant="outline"
+                    onClick={() =>
+                      adminAction({
+                        action: "unassignJudge",
+                        judgeId,
+                        projectId,
+                      }).catch((e) => setError(e.message))
+                    }
+                  >
+                    Unassign
+                  </Button>
+                </div>
+              </div>
+              <ul className="mt-4 space-y-2 text-sm text-sky-900/75">
+                {assignments.map((a) => {
+                  const judge = users.find((u) => u.id === a.judgeId);
+                  const project = projects.find((p) => p.id === a.projectId);
+                  return (
+                    <li key={`${a.judgeId}-${a.projectId}`}>
+                      {judge?.name} → {project?.name}
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+
+            <section className="bhx-panel p-5 md:p-6">
+              <h2 className="font-display text-xl font-semibold text-sky-950">
+                Veto & AI flags
+              </h2>
+              <div className="mt-4 grid gap-3 md:grid-cols-2">
+                <div>
+                  <Label>Veto reason</Label>
+                  <Input
+                    className="mt-1"
+                    value={vetoReason}
+                    onChange={(e) => setVetoReason(e.target.value)}
+                    placeholder="Rule violation, incomplete ship…"
+                  />
+                  <div className="mt-2 flex gap-2">
+                    <Button
+                      className="bg-rose-600 text-white hover:bg-rose-700"
+                      onClick={() =>
+                        adminAction({
+                          action: "veto",
+                          projectId,
+                          reason: vetoReason,
+                        }).catch((e) => setError(e.message))
+                      }
+                    >
+                      Veto selected project
+                    </Button>
+                    <Button
+                      variant="outline"
+                      onClick={() =>
+                        adminAction({
+                          action: "clearVeto",
+                          projectId,
+                        }).catch((e) => setError(e.message))
+                      }
+                    >
+                      Clear veto
+                    </Button>
+                  </div>
+                </div>
+                <div>
+                  <Label>AI usage note</Label>
+                  <Input
+                    className="mt-1"
+                    value={aiNote}
+                    onChange={(e) => setAiNote(e.target.value)}
+                    placeholder="Excessive AI with little human authorship…"
+                  />
+                  <div className="mt-2 flex gap-2">
+                    <Button
+                      className="bg-amber-500 text-white hover:bg-amber-600"
+                      onClick={() =>
+                        adminAction({
+                          action: "flagAi",
+                          projectId,
+                          note: aiNote,
+                        }).catch((e) => setError(e.message))
+                      }
+                    >
+                      Flag AI usage
+                    </Button>
+                    <Button
+                      variant="outline"
+                      onClick={() =>
+                        adminAction({
+                          action: "clearAiFlag",
+                          projectId,
+                        }).catch((e) => setError(e.message))
+                      }
+                    >
+                      Clear flag
+                    </Button>
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-6 overflow-x-auto">
+                <table className="w-full min-w-[640px] text-left text-sm">
+                  <thead className="text-sky-800/70">
+                    <tr>
+                      <th className="py-2">Project</th>
+                      <th>Checks</th>
+                      <th>Flags</th>
+                      <th>Peer</th>
+                      <th>Judge</th>
+                      <th>Total</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {leaderboard.map((row) => (
+                      <tr key={row.project.id} className="border-t border-sky-100">
+                        <td className="py-3 font-medium text-sky-950">
+                          {row.project.name}
+                        </td>
+                        <td className="text-xs text-sky-800/70">
+                          G:{row.project.checks.github.status} D:
+                          {row.project.checks.devpost.status} W:
+                          {row.project.checks.website.status} CI:
+                          {row.project.checks.ci.status}
+                        </td>
+                        <td>
+                          <div className="flex flex-wrap gap-1">
+                            {row.project.vetoed && (
+                              <Badge className="bg-rose-600 text-white">Veto</Badge>
+                            )}
+                            {row.project.aiFlagged && (
+                              <Badge className="bg-amber-500 text-white">AI</Badge>
+                            )}
+                          </div>
+                        </td>
+                        <td>{row.peerPoints}</td>
+                        <td>{row.judgeScore.toFixed(1)}</td>
+                        <td className="font-semibold">{row.totalScore.toFixed(1)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          </>
+        )}
+      </main>
+    </div>
+  );
+}

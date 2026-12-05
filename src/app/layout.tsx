@@ -1,0 +1,36 @@
+import type { Metadata } from "next";
+import { DM_Sans, Syne } from "next/font/google";
+import { Toaster } from "@/components/ui/sonner";
+import "./globals.css";
+
+const dmSans = DM_Sans({
+  subsets: ["latin"],
+  variable: "--font-dm-sans",
+});
+
+const syne = Syne({
+  subsets: ["latin"],
+  variable: "--font-syne",
+});
+
+export const metadata: Metadata = {
+  title: "BrébeufHx 10.0 Judging",
+  description:
+    "Peer voting and judge rubric scoring for BrébeufHx 10.0 — adapted from Hack Club Podium.",
+  icons: { icon: "/favicon.ico" },
+};
+
+export default function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
+  return (
+    <html lang="en">
+      <body className={`${dmSans.variable} ${syne.variable} font-sans antialiased`}>
+        {children}
+        <Toaster />
+      </body>
+    </html>
+  );
+}

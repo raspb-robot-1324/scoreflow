@@ -1,0 +1,138 @@
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+import { SiteHeader } from "@/components/site-header";
+import { CheckDetails } from "@/components/check-badges";
+import { RevalidateButton } from "@/components/revalidate-button";
+import { Badge } from "@/components/ui/badge";
+import { getSessionUser } from "@/lib/auth";
+import { getProject, readDb } from "@/lib/db";
+
+export default async function ProjectPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const user = await getSessionUser();
+  if (!user) redirect("/login");
+  const { id } = await params;
+  const db = await readDb();
+  const project = getProject(db, id);
+  if (!project) notFound();
+
+  const members = db.users.filter((u) => project.memberIds.includes(u.id));
+
+  return (
+    <div className="min-h-screen">
+      <SiteHeader user={user} />
+      <main className="mx-auto max-w-4xl px-4 py-8 md:px-6">
+        <Link href="/dashboard" className="text-sm text-sky-700 hover:underline">
+          ← Back to gallery
+        </Link>
+
+        <div className="bhx-panel mt-4 p-6 md:p-8">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h1 className="font-display text-3xl font-bold text-sky-950">
+                {project.name}
+              </h1>
+              <p className="mt-1 text-sky-800/75">{project.tagline}</p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {project.vetoed && (
+                <Badge className="bg-rose-600 text-white">Vetoed</Badge>
+              )}
+              {project.aiFlagged && (
+                <Badge className="bg-amber-500 text-white">AI flagged</Badge>
+              )}
+            </div>
+          </div>
+
+          <p className="mt-5 text-sky-900/80">{project.description}</p>
+
+          {(project.vetoReason || project.aiFlagNote) && (
+            <div className="mt-4 space-y-2">
+              {project.vetoReason && (
+                <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">
+                  Veto: {project.vetoReason}
+                </p>
+              )}
+              {project.aiFlagNote && (
+                <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                  AI flag: {project.aiFlagNote}
+                </p>
+              )}
+            </div>
+          )}
+
+          <div className="mt-6 grid gap-3 text-sm sm:grid-cols-3">
+            <a
+              href={project.githubUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="rounded-xl border border-sky-200 bg-sky-50/70 px-3 py-3 text-sky-900 hover:border-sky-400"
+            >
+              <p className="font-medium">GitHub</p>
+              <p className="mt-1 truncate text-xs text-sky-700/70">
+                {project.githubUrl}
+              </p>
+            </a>
+            <a
+              href={project.devpostUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="rounded-xl border border-sky-200 bg-sky-50/70 px-3 py-3 text-sky-900 hover:border-sky-400"
+            >
+              <p className="font-medium">Devpost</p>
+              <p className="mt-1 truncate text-xs text-sky-700/70">
+                {project.devpostUrl}
+              </p>
+            </a>
+            {project.websiteUrl ? (
+              <a
+                href={project.websiteUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="rounded-xl border border-sky-200 bg-sky-50/70 px-3 py-3 text-sky-900 hover:border-sky-400"
+              >
+                <p className="font-medium">Website</p>
+                <p className="mt-1 truncate text-xs text-sky-700/70">
+                  {project.websiteUrl}
+                </p>
+              </a>
+            ) : (
+              <div className="rounded-xl border border-dashed border-sky-200 px-3 py-3 text-sky-700/60">
+                No website link
+              </div>
+            )}
+          </div>
+
+          <div className="mt-8">
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <h2 className="font-display text-xl font-semibold text-sky-950">
+                Ship checks
+              </h2>
+              <RevalidateButton projectId={project.id} />
+            </div>
+            <CheckDetails checks={project.checks} />
+          </div>
+
+          <div className="mt-8">
+            <h2 className="font-display text-xl font-semibold text-sky-950">
+              Team
+            </h2>
+            <ul className="mt-3 space-y-1 text-sm text-sky-900/75">
+              {members.map((m) => (
+                <li key={m.id}>
+                  {m.name} · {m.email}
+                </li>
+              ))}
+            </ul>
+            <p className="mt-3 text-xs text-sky-700/60">
+              Join code: <span className="font-mono">{project.joinCode}</span>
+            </p>
+          </div>
+        </div>
+      </main>
+    </div>
+  );
+}

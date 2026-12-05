@@ -41,8 +41,26 @@ export default async function ProjectPage({
       <SiteHeader user={user} />
       <main className="mx-auto max-w-4xl px-4 py-8 md:px-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <Link href="/gallery" className="text-sm text-sky-700 hover:underline">
-            ← Back to gallery
+          <Link
+            href={
+              user &&
+              (user.role === "admin" ||
+                user.role === "judge" ||
+                user.role === "participant" ||
+                user.role === "voter")
+                ? "/dashboard"
+                : "/gallery"
+            }
+            className="text-sm text-sky-700 hover:underline"
+          >
+            ← Back to{" "}
+            {user &&
+            (user.role === "admin" ||
+              user.role === "judge" ||
+              user.role === "participant" ||
+              user.role === "voter")
+              ? "projects"
+              : "gallery"}
           </Link>
           {canEdit && (
             <Link

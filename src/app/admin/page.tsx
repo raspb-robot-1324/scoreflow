@@ -534,7 +534,7 @@ export default function AdminPage() {
                 Booth numbers
               </h2>
               <p className="mt-1 text-sm text-sky-800/70">
-                Assign floor booths so judges can scan QR codes on /gallery.
+                Assign floor booths so floor visitors can scan QR codes on the public gallery.
               </p>
               <div className="mt-4 flex flex-wrap items-end gap-3">
                 <div>

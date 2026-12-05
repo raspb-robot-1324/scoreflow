@@ -5,16 +5,30 @@ import { usePathname, useRouter } from "next/navigation";
 import { BrandMark } from "@/components/brand-mark";
 import { Button } from "@/components/ui/button";
 import { LocaleToggle, useI18n } from "@/lib/i18n";
-import type { SessionUser } from "@/lib/types";
+import type { Role, SessionUser } from "@/lib/types";
 import { cn } from "@/lib/utils";
+
+type NavLink = {
+  href: string;
+  label: string;
+  /** Roles that can see this link. Use "*" for any signed-in or guest visitor. */
+  roles: Array<Role | "*">;
+  /** Public browse page — hide once someone has joined a track (duplicates Projects). */
+  publicOnly?: boolean;
+};
 
 export function SiteHeader({ user }: { user: SessionUser | null }) {
   const pathname = usePathname();
   const router = useRouter();
   const { t } = useI18n();
 
-  const links = [
-    { href: "/gallery", label: t("nav.gallery"), roles: ["*"] },
+  const links: NavLink[] = [
+    {
+      href: "/gallery",
+      label: t("nav.gallery"),
+      roles: ["*", "unassigned"],
+      publicOnly: true,
+    },
     {
       href: "/dashboard",
       label: t("nav.projects"),
@@ -46,6 +60,13 @@ export function SiteHeader({ user }: { user: SessionUser | null }) {
     router.refresh();
   }
 
+  const hasTrackRole =
+    !!user &&
+    (user.role === "admin" ||
+      user.role === "judge" ||
+      user.role === "participant" ||
+      user.role === "voter");
+
   return (
     <header className="sticky top-0 z-40 border-b border-white/10 bg-[#0369a1]/80 backdrop-blur-xl">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 md:px-6">
@@ -54,6 +75,8 @@ export function SiteHeader({ user }: { user: SessionUser | null }) {
         </Link>
         <nav className="hidden items-center gap-1 md:flex">
           {links.map((link) => {
+            if (link.publicOnly && hasTrackRole) return null;
+
             const publicLink = link.roles.includes("*");
             if (user && !publicLink && !link.roles.includes(user.role)) {
               return null;

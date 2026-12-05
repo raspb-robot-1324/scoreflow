@@ -11,12 +11,15 @@ export function HomeHero({
   phase,
   signedIn,
   showLeaderboard = true,
+  showGallery = true,
 }: {
   href: string;
   eventName?: string;
   phase?: string;
   signedIn: boolean;
   showLeaderboard?: boolean;
+  /** Public browse page — hide for people who already have Projects. */
+  showGallery?: boolean;
 }) {
   const { t } = useI18n();
 
@@ -70,12 +73,14 @@ export function HomeHero({
             >
               {signedIn ? t("home.continue") : t("home.cta")}
             </Link>
-            <Link
-              href="/gallery"
-              className="rounded-full border-2 border-white px-6 py-3 text-base font-semibold text-white transition hover:bg-white/10"
-            >
-              {t("home.gallery")}
-            </Link>
+            {showGallery ? (
+              <Link
+                href="/gallery"
+                className="rounded-full border-2 border-white px-6 py-3 text-base font-semibold text-white transition hover:bg-white/10"
+              >
+                {t("home.gallery")}
+              </Link>
+            ) : null}
             {showLeaderboard ? (
               <Link
                 href="/leaderboard"

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { SiteHeader } from "@/components/site-header";
 import { ProjectQr } from "@/components/project-qr";
 import { Badge } from "@/components/ui/badge";
@@ -23,6 +24,7 @@ type GalleryProject = {
 
 export default function GalleryPage() {
   const { t } = useI18n();
+  const router = useRouter();
   const [user, setUser] = useState<SessionUser | null>(null);
   const [projects, setProjects] = useState<GalleryProject[]>([]);
   const [eventName, setEventName] = useState("BrébeufHx");
@@ -36,13 +38,24 @@ export default function GalleryPage() {
       fetch("/api/gallery").then((r) => r.json()),
     ])
       .then(([session, gallery]) => {
-        setUser(session.user ?? null);
+        const nextUser = (session.user ?? null) as SessionUser | null;
+        if (
+          nextUser &&
+          (nextUser.role === "admin" ||
+            nextUser.role === "judge" ||
+            nextUser.role === "participant" ||
+            nextUser.role === "voter")
+        ) {
+          router.replace("/dashboard");
+          return;
+        }
+        setUser(nextUser);
         setProjects(gallery.projects ?? []);
         if (gallery.event?.name) setEventName(gallery.event.name);
       })
       .catch(() => undefined)
       .finally(() => setLoading(false));
-  }, []);
+  }, [router]);
 
   return (
     <div className="min-h-screen">

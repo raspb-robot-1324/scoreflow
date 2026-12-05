@@ -19,6 +19,10 @@ export default async function HomePage() {
         eventName={event?.name}
         phase={event?.phase}
         showLeaderboard={user?.role !== "voter"}
+        showGallery={
+          !user ||
+          user.role === "unassigned"
+        }
       />
     </main>
   );

@@ -1,14 +1,25 @@
 import { NextResponse } from "next/server";
-import { getSessionUser } from "@/lib/auth";
+import { getSessionUser, isTrueAdmin } from "@/lib/auth";
 import { getUserEvent, readDb, updateDb } from "@/lib/db";
 import { computeJudgeScore } from "@/lib/scoring";
+
+function canActAsJudge(user: NonNullable<Awaited<ReturnType<typeof getSessionUser>>>) {
+  return user.role === "judge" || user.role === "admin";
+}
+
+/** True admin previewing judge sees every project (same as admin judge desk). */
+function seesAllProjects(
+  user: NonNullable<Awaited<ReturnType<typeof getSessionUser>>>,
+) {
+  return user.role === "admin" || (isTrueAdmin(user) && user.viewAs === "judge");
+}
 
 export async function GET() {
   const user = await getSessionUser();
   if (!user) {
     return NextResponse.json({ error: "Sign in required" }, { status: 401 });
   }
-  if (user.role !== "judge" && user.role !== "admin") {
+  if (!canActAsJudge(user)) {
     return NextResponse.json({ error: "Judges only" }, { status: 403 });
   }
 
@@ -17,17 +28,16 @@ export async function GET() {
   const eventProjects = event
     ? db.projects.filter((p) => p.eventId === event.id)
     : [];
-  const assignedIds =
-    user.role === "admin"
-      ? eventProjects.map((p) => p.id)
-      : db.assignments
-          .filter((a) => a.judgeId === user.id)
-          .map((a) => a.projectId);
+  const assignedIds = seesAllProjects(user)
+    ? eventProjects.map((p) => p.id)
+    : db.assignments
+        .filter((a) => a.judgeId === user.id)
+        .map((a) => a.projectId);
 
   const projects = eventProjects.filter((p) => assignedIds.includes(p.id));
   const scores = db.judgeScores.filter(
     (s) =>
-      (user.role === "admin" || s.judgeId === user.id) &&
+      (seesAllProjects(user) || s.judgeId === user.id) &&
       assignedIds.includes(s.projectId),
   );
 
@@ -37,6 +47,7 @@ export async function GET() {
     rubric: event?.rubric ?? [],
     assignments: db.assignments.filter((a) => assignedIds.includes(a.projectId)),
     event: event ?? null,
+    preview: Boolean(user.viewAs),
   });
 }
 
@@ -45,7 +56,7 @@ export async function POST(request: Request) {
   if (!user) {
     return NextResponse.json({ error: "Sign in required" }, { status: 401 });
   }
-  if (user.role !== "judge" && user.role !== "admin") {
+  if (!canActAsJudge(user)) {
     return NextResponse.json({ error: "Judges only" }, { status: 403 });
   }
 
@@ -85,7 +96,7 @@ export async function POST(request: Request) {
   }
 
   const assigned =
-    user.role === "admin" ||
+    seesAllProjects(user) ||
     db.assignments.some(
       (a) => a.judgeId === user.id && a.projectId === body.projectId,
     );

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { randomUUID } from "crypto";
-import { getSessionUser } from "@/lib/auth";
+import { getSessionUser, isTrueAdmin } from "@/lib/auth";
 import { makeCode, slugify } from "@/lib/codes";
 import { getEvent, readDb, updateDb } from "@/lib/db";
 import { defaultRubric } from "@/lib/scoring";
@@ -20,9 +20,9 @@ export async function POST(request: Request) {
   if (!user) {
     return NextResponse.json({ error: "Sign in required" }, { status: 401 });
   }
-  if (user.role !== "admin") {
+  if (!isTrueAdmin(user) || user.viewAs) {
     return NextResponse.json(
-      { error: "Only organizers can create events" },
+      { error: "Only organizers can create events (exit View as first)." },
       { status: 403 },
     );
   }
@@ -72,8 +72,11 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   const user = await getSessionUser();
-  if (!user || user.role !== "admin") {
-    return NextResponse.json({ error: "Admins only" }, { status: 403 });
+  if (!user || !isTrueAdmin(user) || user.viewAs) {
+    return NextResponse.json(
+      { error: "Admins only (exit View as first)." },
+      { status: 403 },
+    );
   }
 
   const body = (await request.json()) as {

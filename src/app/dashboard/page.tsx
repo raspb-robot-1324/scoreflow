@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { TeamJoinForm } from "@/components/team-join-form";
 import { getSessionUser } from "@/lib/auth";
 import { getUserEvent, readDb } from "@/lib/db";
+import { getTranslator } from "@/lib/i18n-server";
 import { canSeeModeration } from "@/lib/visibility";
 
 export default async function DashboardPage() {
@@ -13,6 +14,7 @@ export default async function DashboardPage() {
   if (!user) redirect("/login");
   if (user.role === "unassigned") redirect("/join");
 
+  const { t } = await getTranslator();
   const db = await readDb();
   const event = getUserEvent(db, user);
   const projects = event
@@ -27,20 +29,21 @@ export default async function DashboardPage() {
         <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
           <div>
             <p className="text-sm font-medium uppercase tracking-wide text-sky-700/70">
-              {event?.name ?? "No event"} · {event?.phase ?? "—"} · you are{" "}
+              {event?.name ?? t("dashboard.noEvent")} · {event?.phase ?? "—"} ·{" "}
+              {t("dashboard.youAre")}{" "}
               <span className="capitalize">{user.role}</span>
             </p>
             <h1 className="mt-1 font-display text-3xl font-bold text-sky-950 md:text-4xl">
               {user.role === "voter"
-                ? "Presenting projects to vote on"
-                : "Projects"}
+                ? t("dashboard.voterTitle")
+                : t("dashboard.title")}
             </h1>
             <p className="mt-2 max-w-2xl text-sky-900/70">
               {user.role === "voter"
-                ? "You are on the separate voting track. Browse write-ups, then cast your top-3 on Peer vote."
+                ? t("dashboard.voterBlurb")
                 : user.role === "participant"
-                  ? "You are on the presenting track. Submit or join a team — you do not cast peer votes."
-                  : "Browse presenting-track submissions, checks, and flags."}
+                  ? t("dashboard.participantBlurb")
+                  : t("dashboard.staffBlurb")}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -49,7 +52,7 @@ export default async function DashboardPage() {
                 href="/submit"
                 className="rounded-full border border-sky-300 bg-white px-5 py-2.5 text-sm font-semibold text-sky-800 shadow-sm hover:bg-sky-50"
               >
-                {user.projectId ? "Edit my submission" : "Submit a project"}
+                {user.projectId ? t("dashboard.editMine") : t("dashboard.submit")}
               </Link>
             )}
             {user.role === "voter" && (
@@ -57,7 +60,7 @@ export default async function DashboardPage() {
                 href="/vote"
                 className="rounded-full bg-sky-700 px-5 py-2.5 text-sm font-semibold text-white shadow hover:bg-sky-800"
               >
-                Cast peer votes
+                {t("dashboard.castVotes")}
               </Link>
             )}
           </div>
@@ -66,11 +69,10 @@ export default async function DashboardPage() {
         {user.role === "participant" && !user.projectId && (
           <div className="bhx-panel mb-6 p-5">
             <h2 className="font-display text-lg font-semibold text-sky-950">
-              Join a teammate&apos;s project
+              {t("dashboard.joinTeamTitle")}
             </h2>
             <p className="mt-1 text-sm text-sky-800/70">
-              If someone already created the team write-up, enter their team join
-              code.
+              {t("dashboard.joinTeamBlurb")}
             </p>
             <div className="mt-3">
               <TeamJoinForm />

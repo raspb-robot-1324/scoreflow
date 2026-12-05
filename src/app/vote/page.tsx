@@ -7,10 +7,12 @@ import { SiteHeader } from "@/components/site-header";
 import { CheckBadges } from "@/components/check-badges";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { useI18n } from "@/lib/i18n";
 import type { EventConfig, Project, SessionUser } from "@/lib/types";
 
 export default function VotePage() {
   const router = useRouter();
+  const { t } = useI18n();
   const [user, setUser] = useState<SessionUser | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
   const [event, setEvent] = useState<EventConfig | null>(null);
@@ -30,9 +32,7 @@ export default function VotePage() {
       }
       setUser(session.user);
       if (session.user.role !== "voter") {
-        setError(
-          "Peer voting is only for the separate voting track — not presenters. Join with the voter code (demo: BHX-VOTE).",
-        );
+        setError(t("vote.wrongTrack"));
         setLoading(false);
         return;
       }
@@ -49,12 +49,13 @@ export default function VotePage() {
       setLoading(false);
     }
     load().catch(() => {
-      setError("Failed to load voting data.");
+      setError(t("vote.loadFailed"));
       setLoading(false);
     });
-  }, [router]);
+  }, [router, t]);
 
   const limit = event?.peerVoteLimit ?? 3;
+  const points = String(event?.peerVotePoints ?? 1);
 
   function toggle(id: string) {
     setMessage(null);
@@ -79,7 +80,7 @@ export default function VotePage() {
       if (!res.ok) throw new Error(data.error || "Could not submit votes");
       setExisting(selected);
       setMessage(
-        `Ballot saved. Each of your ${limit} picks counts for ${event?.peerVotePoints ?? 1} point.`,
+        t("vote.saved", { limit: String(limit), points }),
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Submit failed");
@@ -95,31 +96,34 @@ export default function VotePage() {
       <SiteHeader user={user} />
       <main className="mx-auto max-w-6xl px-4 py-8 md:px-6">
         <h1 className="font-display text-3xl font-bold text-sky-950 md:text-4xl">
-          Voting track — top {limit}
+          {t("vote.title", { limit: String(limit) })}
         </h1>
         <p className="mt-2 max-w-2xl text-sky-900/70">
-          You are on the <strong>unrelated voting track</strong>. Presenters
-          cannot vote. Pick your top {limit} presenting projects — each is worth{" "}
-          {event?.peerVotePoints ?? 1} point.
+          {t("vote.blurb", { limit: String(limit), points })}
         </p>
 
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <Badge className="bg-sky-700 text-white">
-            Selected {selected.length}/{limit}
+            {t("vote.selected", {
+              count: String(selected.length),
+              limit: String(limit),
+            })}
           </Badge>
           {existing && (
             <Badge variant="outline" className="border-emerald-300 text-emerald-800">
-              Ballot on file
+              {t("vote.ballotOnFile")}
             </Badge>
           )}
           {event && (
             <Badge variant="outline" className="capitalize">
-              phase: {event.phase}
+              {event.phase}
             </Badge>
           )}
         </div>
 
-        {loading && <p className="mt-8 text-sky-800/70">Loading projects…</p>}
+        {loading && (
+          <p className="mt-8 text-sky-800/70">{t("vote.loading")}</p>
+        )}
         {error && (
           <p className="mt-6 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
             {error}
@@ -161,7 +165,9 @@ export default function VotePage() {
                         </p>
                       </div>
                       {active && (
-                        <Badge className="bg-sky-600 text-white">Top pick</Badge>
+                        <Badge className="bg-sky-600 text-white">
+                          {t("vote.topPick")}
+                        </Badge>
                       )}
                     </div>
                     <div className="mt-4">
@@ -172,7 +178,7 @@ export default function VotePage() {
                       onClick={(e) => e.stopPropagation()}
                       className="mt-4 inline-block text-sm text-sky-700 hover:underline"
                     >
-                      Open write-up
+                      {t("vote.openWriteup")}
                     </Link>
                   </button>
                 );
@@ -185,14 +191,16 @@ export default function VotePage() {
                 disabled={submitting || selected.length !== limit}
                 className="bg-sky-700 text-white hover:bg-sky-800"
               >
-                {submitting ? "Saving…" : `Submit top ${limit}`}
+                {submitting
+                  ? t("vote.saving")
+                  : t("vote.submit", { limit: String(limit) })}
               </Button>
               <Button
                 variant="outline"
                 onClick={() => setSelected([])}
                 disabled={!selected.length}
               >
-                Clear
+                {t("vote.clear")}
               </Button>
             </div>
           </>

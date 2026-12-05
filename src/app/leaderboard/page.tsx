@@ -3,11 +3,13 @@ import { SiteHeader } from "@/components/site-header";
 import { Badge } from "@/components/ui/badge";
 import { getSessionUser } from "@/lib/auth";
 import { getUserEvent, readDb } from "@/lib/db";
+import { getTranslator } from "@/lib/i18n-server";
 import { buildLeaderboard } from "@/lib/scoring";
 import { canSeeModeration } from "@/lib/visibility";
 
 export default async function LeaderboardPage() {
   const user = await getSessionUser();
+  const { t } = await getTranslator();
   const db = await readDb();
   const showModeration = canSeeModeration(user);
 
@@ -18,18 +20,14 @@ export default async function LeaderboardPage() {
         <main className="mx-auto max-w-3xl px-4 py-16 md:px-6">
           <div className="bhx-panel p-6 md:p-8">
             <h1 className="font-display text-3xl font-bold text-sky-950">
-              Leaderboard hidden
+              {t("leaderboard.hiddenTitle")}
             </h1>
-            <p className="mt-3 text-sky-900/70">
-              Peer voters can&apos;t view rankings while voting is underway —
-              that keeps ballots independent. Cast your top-3 on the vote page
-              instead.
-            </p>
+            <p className="mt-3 text-sky-900/70">{t("leaderboard.hiddenBlurb")}</p>
             <Link
               href="/vote"
               className="mt-6 inline-flex rounded-full bg-sky-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-sky-800"
             >
-              Go to peer vote
+              {t("leaderboard.goVote")}
             </Link>
           </div>
         </main>
@@ -50,26 +48,17 @@ export default async function LeaderboardPage() {
       <main className="mx-auto max-w-6xl px-4 py-8 md:px-6">
         <div className="mb-8">
           <h1 className="font-display text-3xl font-bold text-sky-950 md:text-4xl">
-            Leaderboard
+            {t("leaderboard.title")}
           </h1>
           <p className="mt-2 max-w-2xl text-sky-900/70">
-            {event ? (
-              <>
-                {event.name}: voting-track peer votes contribute{" "}
-                {event.peerVotePoints} point each (top {event.peerVoteLimit}).
-                Presenters do not vote. Judge scores are normalized 0–100 and
-                added for a combined ranking. Peer voters cannot view this page.
-              </>
-            ) : (
-              "No event yet."
-            )}
+            {event ? t("leaderboard.blurb") : t("leaderboard.noEvent")}
           </p>
           {user?.role === "admin" && event && (
             <a
               href={`/api/export/leaderboard?eventId=${event.id}`}
               className="mt-3 inline-flex rounded-full border border-sky-300 bg-white px-4 py-2 text-sm font-semibold text-sky-800 hover:bg-sky-50"
             >
-              Export CSV
+              {t("leaderboard.export")}
             </a>
           )}
         </div>
@@ -80,13 +69,13 @@ export default async function LeaderboardPage() {
               <thead className="bg-sky-800 text-sky-50">
                 <tr>
                   <th className="px-4 py-3">#</th>
-                  <th className="px-4 py-3">Project</th>
-                  <th className="px-4 py-3">Peer pts</th>
-                  <th className="px-4 py-3">Judge avg</th>
-                  <th className="px-4 py-3">Judges</th>
-                  <th className="px-4 py-3">Total</th>
+                  <th className="px-4 py-3">{t("leaderboard.project")}</th>
+                  <th className="px-4 py-3">{t("leaderboard.peer")}</th>
+                  <th className="px-4 py-3">{t("leaderboard.judge")}</th>
+                  <th className="px-4 py-3">{t("leaderboard.judges")}</th>
+                  <th className="px-4 py-3">{t("leaderboard.total")}</th>
                   {showModeration ? (
-                    <th className="px-4 py-3">Flags</th>
+                    <th className="px-4 py-3">{t("leaderboard.flags")}</th>
                   ) : null}
                 </tr>
               </thead>
@@ -114,7 +103,7 @@ export default async function LeaderboardPage() {
                       {row.peerPoints}
                       <span className="text-xs text-sky-700/50">
                         {" "}
-                        ({row.peerVotes} votes)
+                        ({row.peerVotes})
                       </span>
                     </td>
                     <td className="px-4 py-3">{row.judgeScore.toFixed(1)}</td>

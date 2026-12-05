@@ -6,10 +6,12 @@ import { BrandMark } from "@/components/brand-mark";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { LocaleToggle, useI18n } from "@/lib/i18n";
 import type { SessionUser } from "@/lib/types";
 
 export default function JoinPage() {
   const router = useRouter();
+  const { t } = useI18n();
   const [user, setUser] = useState<SessionUser | null>(null);
   const [code, setCode] = useState("");
   const [message, setMessage] = useState<string | null>(null);
@@ -76,41 +78,33 @@ export default function JoinPage() {
 
   return (
     <main className="mx-auto flex min-h-screen max-w-2xl flex-col px-4 py-10">
-      <BrandMark tone="dark" />
+      <div className="flex items-start justify-between gap-3">
+        <BrandMark tone="dark" />
+        <LocaleToggle tone="dark" />
+      </div>
       <div className="bhx-panel mt-8 p-6 md:p-8">
         <h1 className="font-display text-3xl font-bold text-sky-950">
-          Join an event track
+          {t("join.title")}
         </h1>
         <p className="mt-2 text-sky-900/70">
-          Signed in as {user?.name ?? "…"}. Enter the organizer code for your
-          track:
+          {t("join.signedInAs")} {user?.name ?? "…"}. {t("join.blurb")}
         </p>
         <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-sky-900/75">
-          <li>
-            <strong>Presenter code</strong> — you build & submit a project (no
-            peer voting)
-          </li>
-          <li>
-            <strong>Voter code</strong> — unrelated track; you cast top-3 votes
-            only
-          </li>
-          <li>
-            <strong>Judge code</strong> — designated rubric scoring
-          </li>
-          <li>
-            <strong>Organizer code</strong> — co-admins (private)
-          </li>
+          <li>{t("join.presenter")}</li>
+          <li>{t("join.voter")}</li>
+          <li>{t("join.judge")}</li>
+          <li>{t("join.organizer")}</li>
         </ul>
 
         <form onSubmit={submit} className="mt-6 space-y-3">
           <div>
-            <Label htmlFor="code">Event track code</Label>
+            <Label htmlFor="code">{t("join.code")}</Label>
             <Input
               id="code"
               className="mt-1 font-mono uppercase"
               value={code}
               onChange={(e) => setCode(e.target.value)}
-              placeholder="Ask your organizer"
+              placeholder={t("join.placeholder")}
               required
             />
           </div>
@@ -119,7 +113,7 @@ export default function JoinPage() {
             disabled={busy}
             className="bg-sky-700 text-white hover:bg-sky-800"
           >
-            {busy ? "Joining…" : "Join track"}
+            {busy ? t("join.joining") : t("join.submit")}
           </Button>
         </form>
 

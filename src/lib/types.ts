@@ -143,7 +143,12 @@ export interface SessionUser {
   id: string;
   name: string;
   email: string;
+  /** Effective role for UI / access (may be a view-as preview). */
   role: Role;
+  /** Real account role (admin when viewing as another track). */
+  trueRole?: Role;
+  /** Active admin preview role, if any. */
+  viewAs?: Role;
   eventId?: string;
   projectId?: string;
 }

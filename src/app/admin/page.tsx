@@ -57,6 +57,13 @@ export default function AdminPage() {
       return;
     }
     setUser(session.user);
+    if (session.user.trueRole === "admin" && session.user.viewAs) {
+      setError(
+        "You're previewing another role. Click Admin in the amber bar to return.",
+      );
+      setLoading(false);
+      return;
+    }
     if (session.user.role !== "admin") {
       setError("Organizer tools require an admin account.");
       setLoading(false);

@@ -8,20 +8,14 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { LocaleToggle, useI18n } from "@/lib/i18n";
 import type { Role, SessionUser } from "@/lib/types";
 
 type DemoUser = SessionUser;
 
-const roleCopy: Record<Role, string> = {
-  unassigned: "Create an account, then enter a track code.",
-  admin: "Create events, share codes, assign judges, veto, export.",
-  judge: "Score assigned presenting teams with the rubric.",
-  participant: "Presenting track — submit a project. You do not peer-vote.",
-  voter: "Separate voting track — cast top-3 votes. You do not present.",
-};
-
 export default function LoginPage() {
   const router = useRouter();
+  const { t } = useI18n();
   const [users, setUsers] = useState<DemoUser[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
@@ -32,6 +26,14 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [backend, setBackend] = useState<"local" | "supabase">("local");
   const [demo, setDemo] = useState(false);
+
+  const roleCopy: Record<Role, string> = {
+    unassigned: t("login.blurb"),
+    admin: "Create events, share codes, assign judges, veto, export.",
+    judge: "Score assigned presenting teams with the rubric.",
+    participant: "Presenting track — submit a project. You do not peer-vote.",
+    voter: "Separate voting track — cast top-3 votes. You do not present.",
+  };
 
   useEffect(() => {
     fetch("/api/session")
@@ -47,9 +49,9 @@ export default function LoginPage() {
         setUsers(data.demoUsers ?? []);
         setBackend(data.backend === "supabase" ? "supabase" : "local");
       })
-      .catch(() => setError("Could not load auth."))
+      .catch(() => setError(t("common.error")))
       .finally(() => setLoading(false));
-  }, [router]);
+  }, [router, t]);
 
   const grouped = useMemo(() => {
     const order: Role[] = ["admin", "judge", "participant", "voter"];
@@ -72,7 +74,7 @@ export default function LoginPage() {
       router.push("/dashboard");
       router.refresh();
     } catch {
-      setError("Could not sign in. Try again.");
+      setError(t("common.error"));
       setBusy(null);
     }
   }
@@ -108,18 +110,16 @@ export default function LoginPage() {
 
   return (
     <main className="mx-auto flex min-h-screen max-w-5xl flex-col px-4 py-10 md:px-6">
-      <div className="mb-10">
+      <div className="mb-10 flex items-start justify-between gap-3">
         <BrandMark tone="dark" />
+        <LocaleToggle tone="dark" />
       </div>
 
       <div className="bhx-panel p-6 md:p-8">
         <h1 className="font-display text-3xl font-bold text-sky-950 md:text-4xl">
-          Sign in to BrébeufHx Judging
+          {t("login.title")}
         </h1>
-        <p className="mt-2 max-w-2xl text-sky-900/70">
-          Create an account, then enter the code your organizer gave you —
-          presenter, voter, judge, or organizer.
-        </p>
+        <p className="mt-2 max-w-2xl text-sky-900/70">{t("login.blurb")}</p>
 
         <form onSubmit={submitAccount} className="mt-6 grid gap-3 md:max-w-md">
           <div className="flex gap-2">
@@ -129,7 +129,7 @@ export default function LoginPage() {
               className={mode === "register" ? "bg-sky-700 text-white" : ""}
               onClick={() => setMode("register")}
             >
-              Create account
+              {t("login.create")}
             </Button>
             <Button
               type="button"
@@ -137,12 +137,12 @@ export default function LoginPage() {
               className={mode === "signin" ? "bg-sky-700 text-white" : ""}
               onClick={() => setMode("signin")}
             >
-              Sign in
+              {t("login.signin")}
             </Button>
           </div>
           {mode === "register" && (
             <div>
-              <Label htmlFor="name">Name</Label>
+              <Label htmlFor="name">{t("login.name")}</Label>
               <Input
                 id="name"
                 className="mt-1"
@@ -153,7 +153,7 @@ export default function LoginPage() {
             </div>
           )}
           <div>
-            <Label htmlFor="email">Email</Label>
+            <Label htmlFor="email">{t("login.email")}</Label>
             <Input
               id="email"
               type="email"
@@ -164,7 +164,7 @@ export default function LoginPage() {
             />
           </div>
           <div>
-            <Label htmlFor="password">Password *</Label>
+            <Label htmlFor="password">{t("login.password")}</Label>
             <Input
               id="password"
               type="password"
@@ -173,7 +173,7 @@ export default function LoginPage() {
               onChange={(e) => setPassword(e.target.value)}
               required={backend === "supabase" || !demo}
               minLength={6}
-              placeholder="At least 6 characters"
+              placeholder={t("login.passwordHint")}
             />
           </div>
           <Button
@@ -182,18 +182,12 @@ export default function LoginPage() {
             className="bg-sky-700 text-white hover:bg-sky-800"
           >
             {busy === "form"
-              ? "Working…"
+              ? t("login.working")
               : mode === "register"
-                ? "Create account"
-                : "Sign in"}
+                ? t("login.submitCreate")
+                : t("login.submitSignin")}
           </Button>
-          <p className="text-xs text-sky-800/60">
-            After signup, open{" "}
-            <Link className="underline" href="/join">
-              /join
-            </Link>{" "}
-            with your track code (unless you are the organizer account).
-          </p>
+          <p className="text-xs text-sky-800/60">{t("login.after")}</p>
         </form>
 
         {error && (
@@ -207,7 +201,7 @@ export default function LoginPage() {
             href="/join"
             className="inline-flex h-8 items-center rounded-lg border border-sky-200 bg-white px-3 text-sm font-medium text-sky-900 hover:bg-sky-50"
           >
-            I have a join code
+            {t("login.haveCode")}
           </Link>
         </div>
 
@@ -220,7 +214,7 @@ export default function LoginPage() {
               Local testing only. Disabled for the live event.
             </p>
             {loading ? (
-              <p className="mt-4 text-sky-800/70">Loading…</p>
+              <p className="mt-4 text-sky-800/70">{t("common.loading")}</p>
             ) : (
               <div className="mt-6 space-y-8">
                 {grouped.map((group) => (

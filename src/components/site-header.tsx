@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { BrandMark } from "@/components/brand-mark";
+import { ViewAsBar } from "@/components/view-as-bar";
 import { Button } from "@/components/ui/button";
 import { LocaleToggle, useI18n } from "@/lib/i18n";
 import type { Role, SessionUser } from "@/lib/types";
@@ -15,6 +16,8 @@ type NavLink = {
   roles: Array<Role | "*">;
   /** Public browse page — hide once someone has joined a track (duplicates Projects). */
   publicOnly?: boolean;
+  /** Only real admins (not view-as previews). */
+  trueAdminOnly?: boolean;
 };
 
 export function SiteHeader({ user }: { user: SessionUser | null }) {
@@ -47,7 +50,12 @@ export function SiteHeader({ user }: { user: SessionUser | null }) {
       label: t("nav.join"),
       roles: ["unassigned", "admin", "participant", "voter", "judge"],
     },
-    { href: "/admin", label: t("nav.admin"), roles: ["admin"] },
+    {
+      href: "/admin",
+      label: t("nav.admin"),
+      roles: ["admin"],
+      trueAdminOnly: true,
+    },
   ];
 
   async function logout() {
@@ -67,67 +75,78 @@ export function SiteHeader({ user }: { user: SessionUser | null }) {
       user.role === "participant" ||
       user.role === "voter");
 
-  return (
-    <header className="sticky top-0 z-40 border-b border-white/10 bg-[#0369a1]/80 backdrop-blur-xl">
-      <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 md:px-6">
-        <Link href="/" className="shrink-0 text-white">
-          <BrandMark />
-        </Link>
-        <nav className="hidden items-center gap-1 md:flex">
-          {links.map((link) => {
-            if (link.publicOnly && hasTrackRole) return null;
+  const isRealAdmin = user?.trueRole === "admin";
 
-            const publicLink = link.roles.includes("*");
-            if (user && !publicLink && !link.roles.includes(user.role)) {
-              return null;
-            }
-            if (!user && !publicLink && link.href !== "/leaderboard") {
-              return null;
-            }
-            const active = pathname.startsWith(link.href);
-            return (
+  return (
+    <>
+      {user && isRealAdmin ? <ViewAsBar user={user} /> : null}
+      <header className="sticky top-0 z-40 border-b border-white/10 bg-[#0369a1]/80 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 md:px-6">
+          <Link href="/" className="shrink-0 text-white">
+            <BrandMark />
+          </Link>
+          <nav className="hidden items-center gap-1 md:flex">
+            {links.map((link) => {
+              if (link.publicOnly && hasTrackRole) return null;
+              if (link.trueAdminOnly && !isRealAdmin) return null;
+              if (link.trueAdminOnly && user?.viewAs) return null;
+
+              const publicLink = link.roles.includes("*");
+              if (user && !publicLink && !link.roles.includes(user.role)) {
+                return null;
+              }
+              if (!user && !publicLink && link.href !== "/leaderboard") {
+                return null;
+              }
+              const active = pathname.startsWith(link.href);
+              return (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  className={cn(
+                    "rounded-lg px-3 py-1.5 text-sm transition",
+                    active
+                      ? "bg-white/15 text-white"
+                      : "text-sky-100/80 hover:bg-white/10 hover:text-white",
+                  )}
+                >
+                  {link.label}
+                </Link>
+              );
+            })}
+          </nav>
+          <div className="flex items-center gap-2">
+            <LocaleToggle />
+            {user ? (
+              <>
+                <div className="hidden text-right sm:block">
+                  <p className="text-sm font-medium text-white">{user.name}</p>
+                  <p className="text-xs capitalize text-sky-100/70">
+                    {user.viewAs
+                      ? `${t("common.as")} ${user.viewAs}`
+                      : user.role}
+                  </p>
+                </div>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="bg-white text-sky-800 hover:bg-sky-50"
+                  onClick={logout}
+                >
+                  {t("nav.switchUser")}
+                </Button>
+              </>
+            ) : (
               <Link
-                key={link.href}
-                href={link.href}
-                className={cn(
-                  "rounded-lg px-3 py-1.5 text-sm transition",
-                  active
-                    ? "bg-white/15 text-white"
-                    : "text-sky-100/80 hover:bg-white/10 hover:text-white",
-                )}
+                href="/login"
+                className="inline-flex h-7 items-center rounded-lg bg-white px-2.5 text-[0.8rem] font-medium text-sky-800 hover:bg-sky-50"
               >
-                {link.label}
+                {t("nav.signIn")}
               </Link>
-            );
-          })}
-        </nav>
-        <div className="flex items-center gap-2">
-          <LocaleToggle />
-          {user ? (
-            <>
-              <div className="hidden text-right sm:block">
-                <p className="text-sm font-medium text-white">{user.name}</p>
-                <p className="text-xs capitalize text-sky-100/70">{user.role}</p>
-              </div>
-              <Button
-                variant="secondary"
-                size="sm"
-                className="bg-white text-sky-800 hover:bg-sky-50"
-                onClick={logout}
-              >
-                {t("nav.switchUser")}
-              </Button>
-            </>
-          ) : (
-            <Link
-              href="/login"
-              className="inline-flex h-7 items-center rounded-lg bg-white px-2.5 text-[0.8rem] font-medium text-sky-800 hover:bg-sky-50"
-            >
-              {t("nav.signIn")}
-            </Link>
-          )}
+            )}
+          </div>
         </div>
-      </div>
-    </header>
+      </header>
+    </>
   );
 }

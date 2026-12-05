@@ -93,12 +93,13 @@ export function HomeHero({
           <p className="mt-6 text-sm text-sky-100/80">
             {eventName ? (
               <>
-                {eventName} · phase{" "}
+                {eventName} · {t("home.phase")}{" "}
                 <span className="font-semibold capitalize">{phase}</span>
-                {" · "}join with your track code on /join
+                {" · "}
+                {t("home.joinHint")}
               </>
             ) : (
-              "Organizers create the event from the admin console."
+              t("home.noEvent")
             )}
           </p>
         </div>

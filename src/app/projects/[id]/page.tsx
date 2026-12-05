@@ -6,6 +6,7 @@ import { ProjectMedia } from "@/components/project-media";
 import { Badge } from "@/components/ui/badge";
 import { getSessionUser } from "@/lib/auth";
 import { getEvent, getProject, readDb } from "@/lib/db";
+import { getTranslator } from "@/lib/i18n-server";
 import { canSeeModeration } from "@/lib/visibility";
 
 export default async function ProjectPage({
@@ -14,6 +15,7 @@ export default async function ProjectPage({
   params: Promise<{ id: string }>;
 }) {
   const user = await getSessionUser();
+  const { t } = await getTranslator();
   const { id } = await params;
   const db = await readDb();
   const project = getProject(db, id);
@@ -26,16 +28,14 @@ export default async function ProjectPage({
         <main className="mx-auto max-w-3xl px-4 py-16 md:px-6">
           <div className="bhx-panel p-6 md:p-8">
             <h1 className="font-display text-3xl font-bold text-sky-950">
-              Project not found
+              {t("project.notFound")}
             </h1>
-            <p className="mt-3 text-sky-900/70">
-              That submission isn&apos;t in this event, or the link is wrong.
-            </p>
+            <p className="mt-3 text-sky-900/70">{t("project.notFoundBlurb")}</p>
             <Link
               href={user ? "/dashboard" : "/gallery"}
               className="mt-6 inline-flex rounded-full bg-sky-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-sky-800"
             >
-              Back to {user ? "projects" : "gallery"}
+              {user ? t("project.backProjects") : t("project.backGallery")}
             </Link>
           </div>
         </main>
@@ -50,14 +50,20 @@ export default async function ProjectPage({
     (user.role === "admin" ||
       (project.memberIds.includes(user.id) && event?.phase === "submission"));
   const showModeration = canSeeModeration(user);
+  const hasTrackRole =
+    !!user &&
+    (user.role === "admin" ||
+      user.role === "judge" ||
+      user.role === "participant" ||
+      user.role === "voter");
 
   const sections = [
-    { title: "About", body: project.description },
-    { title: "Inspiration", body: project.inspiration },
-    { title: "How we built it", body: project.howWeBuilt },
-    { title: "Challenges", body: project.challenges },
-    { title: "Accomplishments", body: project.accomplishments },
-    { title: "What's next", body: project.whatsNext },
+    { title: t("project.about"), body: project.description },
+    { title: t("project.inspiration"), body: project.inspiration },
+    { title: t("project.howBuilt"), body: project.howWeBuilt },
+    { title: t("project.challenges"), body: project.challenges },
+    { title: t("project.accomplishments"), body: project.accomplishments },
+    { title: t("project.whatsNext"), body: project.whatsNext },
   ].filter((s) => s.body?.trim());
 
   return (
@@ -66,32 +72,17 @@ export default async function ProjectPage({
       <main className="mx-auto max-w-4xl px-4 py-8 md:px-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Link
-            href={
-              user &&
-              (user.role === "admin" ||
-                user.role === "judge" ||
-                user.role === "participant" ||
-                user.role === "voter")
-                ? "/dashboard"
-                : "/gallery"
-            }
+            href={hasTrackRole ? "/dashboard" : "/gallery"}
             className="text-sm text-sky-700 hover:underline"
           >
-            ← Back to{" "}
-            {user &&
-            (user.role === "admin" ||
-              user.role === "judge" ||
-              user.role === "participant" ||
-              user.role === "voter")
-              ? "projects"
-              : "gallery"}
+            ← {hasTrackRole ? t("project.backProjects") : t("project.backGallery")}
           </Link>
           {canEdit && (
             <Link
               href={`/projects/${project.id}/edit`}
               className="rounded-full bg-sky-700 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-800"
             >
-              Edit submission
+              {t("project.edit")}
             </Link>
           )}
         </div>
@@ -201,7 +192,7 @@ export default async function ProjectPage({
               </a>
             ) : (
               <div className="rounded-xl border border-dashed border-sky-200 px-3 py-3 text-sky-700/60">
-                No website link
+                —
               </div>
             )}
             {project.videoUrl ? (
@@ -218,7 +209,7 @@ export default async function ProjectPage({
               </a>
             ) : (
               <div className="rounded-xl border border-dashed border-sky-200 px-3 py-3 text-sky-700/60">
-                No demo video
+                —
               </div>
             )}
             {project.devpostUrl ? (
@@ -228,14 +219,14 @@ export default async function ProjectPage({
                 rel="noreferrer"
                 className="rounded-xl border border-sky-200 bg-sky-50/70 px-3 py-3 text-sky-900 hover:border-sky-400"
               >
-                <p className="font-medium">Devpost mirror</p>
+                <p className="font-medium">Devpost</p>
                 <p className="mt-1 truncate text-xs text-sky-700/70">
                   {project.devpostUrl}
                 </p>
               </a>
             ) : (
               <div className="rounded-xl border border-dashed border-sky-200 px-3 py-3 text-sky-700/60">
-                No Devpost mirror
+                —
               </div>
             )}
           </div>
@@ -244,7 +235,7 @@ export default async function ProjectPage({
             <div className="mt-8">
               <div className="mb-3 flex items-center justify-between gap-3">
                 <h2 className="font-display text-xl font-semibold text-sky-950">
-                  Ship checks
+                  {t("project.shipChecks")}
                 </h2>
                 <RevalidateButton projectId={project.id} />
               </div>
@@ -254,7 +245,7 @@ export default async function ProjectPage({
 
           <div className="mt-8">
             <h2 className="font-display text-xl font-semibold text-sky-950">
-              Team
+              {t("project.team")}
             </h2>
             <ul className="mt-3 space-y-1 text-sm text-sky-900/75">
               {members.map((m) => (
@@ -264,7 +255,7 @@ export default async function ProjectPage({
                 </li>
               ))}
               {project.memberNames.map((name) => (
-                <li key={name}>{name} · listed on write-up</li>
+                <li key={name}>{name}</li>
               ))}
             </ul>
             {user && (user.role === "admin" || project.memberIds.includes(user.id)) ? (

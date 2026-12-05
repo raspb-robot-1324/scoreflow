@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
+import { useI18n } from "@/lib/i18n";
 import type {
   JudgeScore,
   Project,
@@ -18,6 +19,7 @@ import type {
 
 export default function JudgePage() {
   const router = useRouter();
+  const { t } = useI18n();
   const [user, setUser] = useState<SessionUser | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
   const [rubric, setRubric] = useState<RubricCriterion[]>([]);
@@ -38,14 +40,14 @@ export default function JudgePage() {
     }
     if (session.user.role !== "judge" && session.user.role !== "admin") {
       setUser(session.user);
-      setError("Switch to a judge or admin demo account to score projects.");
+      setError(t("common.error"));
       setLoading(false);
       return;
     }
     setUser(session.user);
     const data = await fetch("/api/judge").then((r) => r.json());
     if (!data.projects) {
-      setError(data.error || "Could not load assignments");
+      setError(data.error || t("common.error"));
       setLoading(false);
       return;
     }
@@ -59,7 +61,7 @@ export default function JudgePage() {
 
   useEffect(() => {
     load().catch(() => {
-      setError("Failed to load judge workspace.");
+      setError(t("common.error"));
       setLoading(false);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -130,20 +132,20 @@ export default function JudgePage() {
       <SiteHeader user={user} />
       <main className="mx-auto max-w-6xl px-4 py-8 md:px-6">
         <h1 className="font-display text-3xl font-bold text-sky-950 md:text-4xl">
-          Judge scoring
+          {t("judge.title")}
         </h1>
-        <p className="mt-2 max-w-2xl text-sky-900/70">
-          Score only the projects assigned to you using the organizer rubric.
-          Peer votes are separate and always count for 1 point each.
-        </p>
+        <p className="mt-2 max-w-2xl text-sky-900/70">{t("judge.blurb")}</p>
 
         {!loading && projects.length > 0 && (
           <div className="mt-6 rounded-2xl border border-sky-100 bg-white/80 p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <p className="text-sm font-medium text-sky-900">Judging progress</p>
+                <p className="text-sm font-medium text-sky-900">
+                  {t("judge.progress")}
+                </p>
                 <p className="text-xs text-sky-800/65">
-                  {progress.done} scored · {progress.total - progress.done} remaining
+                  {progress.done} {t("judge.done")} ·{" "}
+                  {progress.total - progress.done} {t("judge.remaining")}
                 </p>
               </div>
               {progress.nextUnscored && (
@@ -153,7 +155,7 @@ export default function JudgePage() {
                   size="sm"
                   onClick={() => setActiveId(progress.nextUnscored)}
                 >
-                  Next unscored
+                  {t("judge.next")}
                 </Button>
               )}
             </div>
@@ -166,7 +168,9 @@ export default function JudgePage() {
           </div>
         )}
 
-        {loading && <p className="mt-8 text-sky-800/70">Loading assignments…</p>}
+        {loading && (
+          <p className="mt-8 text-sky-800/70">{t("judge.loading")}</p>
+        )}
         {error && (
           <p className="mt-6 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
             {error}
@@ -179,9 +183,7 @@ export default function JudgePage() {
         )}
 
         {!loading && projects.length === 0 && !error && (
-          <p className="mt-8 text-sky-800/70">
-            No projects assigned yet. Ask an organizer to assign teams to you.
-          </p>
+          <p className="mt-8 text-sky-800/70">{t("judge.empty")}</p>
         )}
 
         {projects.length > 0 && (
@@ -206,10 +208,10 @@ export default function JudgePage() {
                   >
                     <p className="font-medium text-sky-950">{project.name}</p>
                     <p className="mt-1 text-xs text-sky-700/65">
-                      {project.boothNumber ? `Booth ${project.boothNumber} · ` : ""}
-                      {done ? "Scored" : "Needs score"}
-                      {project.aiFlagged ? " · AI flagged" : ""}
-                      {project.vetoed ? " · Vetoed" : ""}
+                      {project.boothNumber
+                        ? `${t("gallery.booth")} ${project.boothNumber} · `
+                        : ""}
+                      {done ? t("judge.scored") : t("judge.needsScore")}
                     </p>
                   </button>
                 );
@@ -267,17 +269,17 @@ export default function JudgePage() {
                   )}
                   {active.devpostUrl && (
                     <a className="text-sky-700 hover:underline" href={active.devpostUrl} target="_blank" rel="noreferrer">
-                      Devpost mirror
+                      Devpost
                     </a>
                   )}
                   <Link className="text-sky-700 hover:underline" href={`/projects/${active.id}`}>
-                    Full write-up
+                    {t("judge.fullWriteup")}
                   </Link>
                 </div>
 
                 {active.vetoed ? (
                   <p className="mt-6 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">
-                    This project was vetoed and cannot be scored.
+                    {t("judge.vetoed")}
                   </p>
                 ) : (
                   <div className="mt-6 space-y-5">
@@ -312,13 +314,13 @@ export default function JudgePage() {
                     ))}
 
                     <div>
-                      <Label htmlFor="notes">Judge notes</Label>
+                      <Label htmlFor="notes">{t("judge.notes")}</Label>
                       <Textarea
                         id="notes"
                         className="mt-2"
                         value={notes}
                         onChange={(e) => setNotes(e.target.value)}
-                        placeholder="Strengths, concerns, demo notes…"
+                        placeholder={t("judge.notesPlaceholder")}
                       />
                     </div>
 
@@ -327,7 +329,7 @@ export default function JudgePage() {
                       disabled={saving}
                       className="bg-sky-700 text-white hover:bg-sky-800"
                     >
-                      {saving ? "Saving…" : "Save rubric score"}
+                      {saving ? t("judge.saving") : t("judge.save")}
                     </Button>
                   </div>
                 )}

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { randomUUID } from "crypto";
-import { getSessionUser } from "@/lib/auth";
+import { getSessionUser, isTrueAdmin } from "@/lib/auth";
 import { getEvent, getUserEvent, readDb, updateDb } from "@/lib/db";
 import {
   buildLeaderboard,
@@ -16,9 +16,16 @@ async function requireAdmin() {
       error: NextResponse.json({ error: "Sign in required" }, { status: 401 }),
     };
   }
-  if (user.role !== "admin") {
+  if (!isTrueAdmin(user) || user.viewAs) {
     return {
-      error: NextResponse.json({ error: "Admins only" }, { status: 403 }),
+      error: NextResponse.json(
+        {
+          error: user.viewAs
+            ? "Exit View as first (use the Admin button in the amber bar)."
+            : "Admins only",
+        },
+        { status: 403 },
+      ),
     };
   }
   return { user };

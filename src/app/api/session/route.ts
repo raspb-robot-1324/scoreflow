@@ -2,11 +2,14 @@ import { NextResponse } from "next/server";
 import {
   clearSessionCookie,
   getSessionUser,
+  isTrueAdmin,
   setSessionCookie,
+  setViewAsCookie,
 } from "@/lib/auth";
 import { isDemoEnabled } from "@/lib/demo";
 import { getUser, getUserEvent, readDb, resetDb, usingSupabase } from "@/lib/db";
 import { buildOrganizerChecklist } from "@/lib/scoring";
+import type { Role } from "@/lib/types";
 
 export async function GET() {
   const user = await getSessionUser();
@@ -41,8 +44,33 @@ export async function GET() {
 export async function POST(request: Request) {
   const body = (await request.json()) as {
     userId?: string;
-    action?: "login" | "logout" | "reset";
+    action?: "login" | "logout" | "reset" | "viewAs";
+    role?: Role | null;
   };
+
+  if (body.action === "viewAs") {
+    const user = await getSessionUser();
+    if (!isTrueAdmin(user)) {
+      return NextResponse.json({ error: "Admins only" }, { status: 403 });
+    }
+    const next =
+      body.role === null || body.role === undefined
+        ? null
+        : body.role === "participant" ||
+            body.role === "voter" ||
+            body.role === "judge"
+          ? body.role
+          : null;
+    if (body.role && !next) {
+      return NextResponse.json(
+        { error: "role must be participant, voter, judge, or null" },
+        { status: 400 },
+      );
+    }
+    await setViewAsCookie(next);
+    const refreshed = await getSessionUser();
+    return NextResponse.json({ user: refreshed, viewAs: next });
+  }
 
   if (body.action === "reset") {
     if (!isDemoEnabled()) {
@@ -79,6 +107,7 @@ export async function POST(request: Request) {
   }
 
   await setSessionCookie(user.id);
+  await setViewAsCookie(null);
 
   return NextResponse.json({
     user: {
@@ -86,6 +115,7 @@ export async function POST(request: Request) {
       name: user.name,
       email: user.email,
       role: user.role,
+      trueRole: user.role,
       eventId: user.eventId,
       projectId: user.projectId,
     },

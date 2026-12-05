@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
 import { normalizeCode } from "@/lib/codes";
-import { getProject, readDb, updateDb } from "@/lib/db";
+import { getEvent, getProject, readDb, updateDb } from "@/lib/db";
+import { denySubmissionMutation } from "@/lib/phase-access";
 
 /** Presenters join an existing team with the project join code. */
 export async function POST(request: Request) {
@@ -35,6 +36,14 @@ export async function POST(request: Request) {
   }
 
   const db = await readDb();
+  const event = getEvent(db, user.eventId);
+  const mutation = denySubmissionMutation(event?.phase, user);
+  if (!mutation.ok) {
+    return NextResponse.json(
+      { error: mutation.error },
+      { status: mutation.status },
+    );
+  }
   const project = db.projects.find(
     (p) =>
       p.eventId === user.eventId && normalizeCode(p.joinCode) === code,

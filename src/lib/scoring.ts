@@ -7,6 +7,7 @@ import type {
   PeerBallot,
   Project,
   ProjectChecks,
+  Role,
   RubricCriterion,
 } from "./types";
 
@@ -111,8 +112,11 @@ export function validatePeerBallot(
 
   const event = db.events.find((e) => e.id === voter.eventId);
   if (!event) return "Event not found.";
-  if (event.phase !== "voting" && event.phase !== "judging") {
-    return "Peer voting is only open during the voting/judging phases.";
+  if (event.phase !== "voting") {
+    if (event.phase === "judging") {
+      return "Voting is closed. The event is in the judging phase.";
+    }
+    return "Peer voting is only open during the voting phase.";
   }
   if (projectIds.length !== event.peerVoteLimit) {
     return `Select exactly ${event.peerVoteLimit} projects (top ${event.peerVoteLimit}).`;
@@ -189,7 +193,9 @@ export function canEditProject(
   project: Project,
   userId: string,
   phase: EventConfig["phase"],
+  role?: Role,
 ): boolean {
+  if (role === "admin") return true;
   if (!project.memberIds.includes(userId)) return false;
   return phase === "submission";
 }

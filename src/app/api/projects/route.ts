@@ -2,6 +2,11 @@ import { NextResponse } from "next/server";
 import { randomUUID } from "crypto";
 import { getSessionUser } from "@/lib/auth";
 import { getEvent, getUserEvent, readDb, updateDb } from "@/lib/db";
+import {
+  canAccessEvent,
+  denyEventAccess,
+  denySubmissionMutation,
+} from "@/lib/phase-access";
 import { emptyChecks } from "@/lib/scoring";
 import { runProjectChecks } from "@/lib/run-checks";
 import { normalizeProjectInput } from "@/lib/project-fields";
@@ -14,6 +19,17 @@ export async function GET() {
   const event = user?.eventId
     ? getEvent(db, user.eventId)
     : getUserEvent(db, user ?? {});
+
+  if (user && event && !canAccessEvent(event.phase, user)) {
+    const denial = denyEventAccess(event.phase, user);
+    if (!denial.ok) {
+      return NextResponse.json(
+        { error: denial.error, phase: event.phase },
+        { status: denial.status },
+      );
+    }
+  }
+
   const eventId = event?.id;
   const projects = eventId
     ? db.projects.filter((p) => p.eventId === eventId)
@@ -60,10 +76,11 @@ export async function POST(request: Request) {
   if (!event) {
     return NextResponse.json({ error: "Event not found" }, { status: 404 });
   }
-  if (event.phase !== "submission") {
+  const mutation = denySubmissionMutation(event.phase, user);
+  if (!mutation.ok) {
     return NextResponse.json(
-      { error: "Submissions are closed for this event" },
-      { status: 400 },
+      { error: mutation.error },
+      { status: mutation.status },
     );
   }
   if (user.projectId) {

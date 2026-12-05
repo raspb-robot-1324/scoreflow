@@ -1,10 +1,16 @@
 import { redirect } from "next/navigation";
 import { SiteHeader } from "@/components/site-header";
+import { PhaseLockScreen } from "@/components/phase-lock";
 import { SubmissionForm } from "@/components/submission-form";
 import { TeamJoinForm } from "@/components/team-join-form";
 import { getSessionUser } from "@/lib/auth";
 import { getUserEvent, readDb } from "@/lib/db";
 import { getTranslator } from "@/lib/i18n-server";
+import {
+  canAccessEvent,
+  canMutateSubmission,
+  phaseLockMessage,
+} from "@/lib/phase-access";
 
 export default async function SubmitPage() {
   const user = await getSessionUser();
@@ -19,6 +25,33 @@ export default async function SubmitPage() {
   const db = await readDb();
   const event = getUserEvent(db, user);
 
+  if (event && !canAccessEvent(event.phase, user)) {
+    return (
+      <PhaseLockScreen
+        user={user}
+        phase={event.phase}
+        title="Event not open"
+        message={phaseLockMessage(event.phase, user)}
+      />
+    );
+  }
+
+  if (!canMutateSubmission(event?.phase, user)) {
+    return (
+      <PhaseLockScreen
+        user={user}
+        phase={event?.phase}
+        title="Submissions locked"
+        message={
+          event?.phase === "voting" || event?.phase === "judging"
+            ? "Submissions are locked during voting and judging."
+            : "Submissions are not open in this phase."
+        }
+        homeHref="/dashboard"
+      />
+    );
+  }
+
   return (
     <div className="min-h-screen">
       <SiteHeader user={user} />
@@ -27,12 +60,6 @@ export default async function SubmitPage() {
           {t("submit.title")}
         </h1>
         <p className="mt-2 text-sky-900/70">{t("submit.blurb")}</p>
-        {event?.phase !== "submission" && (
-          <p className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-            {t("submit.phaseClosed")} <strong>{event?.phase}</strong>.{" "}
-            {t("submit.phaseClosed2")}
-          </p>
-        )}
 
         <div className="bhx-panel mt-6 p-5 md:p-6">
           <h2 className="font-display text-lg font-semibold text-sky-950">

@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { BrandMark } from "@/components/brand-mark";
 import { ViewAsBar } from "@/components/view-as-bar";
 import { Button } from "@/components/ui/button";
 import { LocaleToggle, useI18n } from "@/lib/i18n";
-import type { Role, SessionUser } from "@/lib/types";
+import type { EventPhase, Role, SessionUser } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 type NavLink = {
@@ -18,12 +19,28 @@ type NavLink = {
   publicOnly?: boolean;
   /** Only real admins (not view-as previews). */
   trueAdminOnly?: boolean;
+  /** Hide unless event phase is one of these (when known). */
+  phases?: EventPhase[];
 };
 
 export function SiteHeader({ user }: { user: SessionUser | null }) {
   const pathname = usePathname();
   const router = useRouter();
   const { t } = useI18n();
+  const [phase, setPhase] = useState<EventPhase | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/session")
+      .then((r) => r.json())
+      .then((data) => {
+        if (!cancelled && data.event?.phase) setPhase(data.event.phase);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id, user?.role, pathname]);
 
   const links: NavLink[] = [
     {
@@ -31,19 +48,36 @@ export function SiteHeader({ user }: { user: SessionUser | null }) {
       label: t("nav.gallery"),
       roles: ["*", "unassigned"],
       publicOnly: true,
+      phases: ["submission", "voting", "judging"],
     },
     {
       href: "/dashboard",
       label: t("nav.projects"),
       roles: ["admin", "judge", "participant", "voter"],
     },
-    { href: "/submit", label: t("nav.submit"), roles: ["participant"] },
-    { href: "/vote", label: t("nav.vote"), roles: ["voter"] },
-    { href: "/judge", label: t("nav.judge"), roles: ["judge", "admin"] },
+    {
+      href: "/submit",
+      label: t("nav.submit"),
+      roles: ["participant"],
+      phases: ["submission"],
+    },
+    {
+      href: "/vote",
+      label: t("nav.vote"),
+      roles: ["voter"],
+      phases: ["voting"],
+    },
+    {
+      href: "/judge",
+      label: t("nav.judge"),
+      roles: ["judge", "admin"],
+      phases: ["draft", "submission", "voting", "judging"],
+    },
     {
       href: "/leaderboard",
       label: t("nav.leaderboard"),
       roles: ["admin", "judge", "participant", "unassigned", "*"],
+      phases: ["submission", "voting", "judging"],
     },
     {
       href: "/join",
@@ -96,6 +130,25 @@ export function SiteHeader({ user }: { user: SessionUser | null }) {
                 return null;
               }
               if (!user && !publicLink && link.href !== "/leaderboard") {
+                return null;
+              }
+              // Admins keep admin console; phase filters apply to others.
+              if (
+                link.phases &&
+                phase &&
+                user?.role !== "admin" &&
+                !link.trueAdminOnly &&
+                !link.phases.includes(phase)
+              ) {
+                return null;
+              }
+              // Guests: hide gallery/leaderboard in draft/closed
+              if (
+                link.phases &&
+                phase &&
+                !user &&
+                !link.phases.includes(phase)
+              ) {
                 return null;
               }
               const active = pathname.startsWith(link.href);

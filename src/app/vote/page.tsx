@@ -36,12 +36,27 @@ export default function VotePage() {
         setLoading(false);
         return;
       }
-      const [proj, votes] = await Promise.all([
-        fetch("/api/projects").then((r) => r.json()),
-        fetch("/api/votes").then((r) => r.json()),
+      const [projRes, votesRes] = await Promise.all([
+        fetch("/api/projects"),
+        fetch("/api/votes"),
       ]);
+      const proj = await projRes.json();
+      const votes = await votesRes.json();
+      if (!projRes.ok) {
+        setError(proj.error || t("vote.loadFailed"));
+        setEvent(proj.event ?? null);
+        setLoading(false);
+        return;
+      }
       setProjects(proj.projects ?? []);
       setEvent(proj.event);
+      if (proj.event?.phase && proj.event.phase !== "voting") {
+        setError(
+          proj.event.phase === "judging"
+            ? "Voting is closed. The event is in the judging phase."
+            : "Peer voting is only open during the voting phase.",
+        );
+      }
       if (votes.ballot?.projectIds) {
         setSelected(votes.ballot.projectIds);
         setExisting(votes.ballot.projectIds);
@@ -90,6 +105,7 @@ export default function VotePage() {
   }
 
   const votable = projects.filter((p) => !p.vetoed);
+  const votingOpen = event?.phase === "voting";
 
   return (
     <div className="min-h-screen">
@@ -135,7 +151,7 @@ export default function VotePage() {
           </p>
         )}
 
-        {!loading && user?.role === "voter" && (
+        {!loading && user?.role === "voter" && votingOpen && (
           <>
             <div className="mt-8 grid gap-4 md:grid-cols-2">
               {votable.map((project) => {

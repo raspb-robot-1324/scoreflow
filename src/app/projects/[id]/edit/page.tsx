@@ -1,9 +1,12 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { SiteHeader } from "@/components/site-header";
+import { PhaseLockScreen } from "@/components/phase-lock";
 import { SubmissionForm } from "@/components/submission-form";
 import { getSessionUser } from "@/lib/auth";
 import { getEvent, getProject, readDb } from "@/lib/db";
+import { canMutateSubmission } from "@/lib/phase-access";
+import { canEditProject } from "@/lib/scoring";
 
 export default async function EditProjectPage({
   params,
@@ -37,10 +40,22 @@ export default async function EditProjectPage({
   }
 
   const event = getEvent(db, project.eventId);
-  const canEdit =
-    user.role === "admin" ||
-    (project.memberIds.includes(user.id) && event?.phase === "submission");
-  if (!canEdit) {
+  const allowed =
+    canEditProject(project, user.id, event?.phase ?? "draft", user.role) &&
+    canMutateSubmission(event?.phase, user);
+
+  if (!allowed) {
+    if (user.role === "participant" && project.memberIds.includes(user.id)) {
+      return (
+        <PhaseLockScreen
+          user={user}
+          phase={event?.phase}
+          title="Submissions locked"
+          message="You can’t change your write-up during voting or judging."
+          homeHref={`/projects/${id}`}
+        />
+      );
+    }
     redirect(`/projects/${id}`);
   }
 

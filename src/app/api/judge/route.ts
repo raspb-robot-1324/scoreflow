@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import { getSessionUser, isTrueAdmin } from "@/lib/auth";
 import { getUserEvent, readDb, updateDb } from "@/lib/db";
+import {
+  canAccessEvent,
+  denyEventAccess,
+  denyJudging,
+} from "@/lib/phase-access";
 import { computeJudgeScore } from "@/lib/scoring";
 
 function canActAsJudge(user: NonNullable<Awaited<ReturnType<typeof getSessionUser>>>) {
@@ -25,6 +30,15 @@ export async function GET() {
 
   const db = await readDb();
   const event = getUserEvent(db, user);
+  if (event && !canAccessEvent(event.phase, user)) {
+    const denial = denyEventAccess(event.phase, user);
+    if (!denial.ok) {
+      return NextResponse.json(
+        { error: denial.error, phase: event.phase },
+        { status: denial.status },
+      );
+    }
+  }
   const eventProjects = event
     ? db.projects.filter((p) => p.eventId === event.id)
     : [];
@@ -82,10 +96,11 @@ export async function POST(request: Request) {
   if (!event) {
     return NextResponse.json({ error: "Event not found" }, { status: 404 });
   }
-  if (event.phase !== "judging" && event.phase !== "voting") {
+  const judgeGate = denyJudging(event.phase, user);
+  if (!judgeGate.ok) {
     return NextResponse.json(
-      { error: "Judging is not open in this phase" },
-      { status: 400 },
+      { error: judgeGate.error },
+      { status: judgeGate.status },
     );
   }
   if (project.vetoed) {

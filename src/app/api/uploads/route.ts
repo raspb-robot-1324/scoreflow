@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { randomUUID } from "crypto";
 import { getSessionUser } from "@/lib/auth";
-import { usingSupabase } from "@/lib/db";
+import { getUserEvent, usingSupabase, readDb } from "@/lib/db";
+import { denySubmissionMutation } from "@/lib/phase-access";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { createDataSupabase } from "@/lib/supabase/server";
 
@@ -17,6 +18,16 @@ export async function POST(request: Request) {
     return NextResponse.json(
       { error: "Only presenters and admins can upload images" },
       { status: 403 },
+    );
+  }
+
+  const db = await readDb();
+  const event = getUserEvent(db, user);
+  const mutation = denySubmissionMutation(event?.phase, user);
+  if (!mutation.ok) {
+    return NextResponse.json(
+      { error: mutation.error },
+      { status: mutation.status },
     );
   }
 

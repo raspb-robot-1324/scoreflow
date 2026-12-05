@@ -1,10 +1,42 @@
 import { NextResponse } from "next/server";
+import { getSessionUser } from "@/lib/auth";
 import { readDb } from "@/lib/db";
+import { canAccessEvent, isAdminRole, isStaffRole } from "@/lib/phase-access";
 
-/** Public read-only gallery feed. */
+/** Public read-only gallery feed — hidden in draft/closed except for staff/admin. */
 export async function GET() {
   const db = await readDb();
+  const user = await getSessionUser();
   const event = db.events[0] ?? null;
+
+  if (event) {
+    const phase = event.phase;
+    if (phase === "draft" || phase === "closed") {
+      const allowed =
+        isAdminRole(user?.role) ||
+        (phase === "draft" && isStaffRole(user?.role)) ||
+        (user && canAccessEvent(phase, user));
+      if (!allowed) {
+        return NextResponse.json(
+          {
+            error:
+              phase === "closed"
+                ? "Event is closed. Only organizers can access it."
+                : "Event is in draft. Gallery opens when submissions start.",
+            event: {
+              id: event.id,
+              name: event.name,
+              slug: event.slug,
+              phase: event.phase,
+            },
+            projects: [],
+          },
+          { status: 403 },
+        );
+      }
+    }
+  }
+
   const projects = (event
     ? db.projects.filter((p) => p.eventId === event.id)
     : db.projects

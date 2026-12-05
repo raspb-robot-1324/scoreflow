@@ -2,11 +2,17 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { SiteHeader } from "@/components/site-header";
 import { CheckBadges } from "@/components/check-badges";
+import { PhaseLockScreen } from "@/components/phase-lock";
 import { Badge } from "@/components/ui/badge";
 import { TeamJoinForm } from "@/components/team-join-form";
 import { getSessionUser } from "@/lib/auth";
 import { getUserEvent, readDb } from "@/lib/db";
 import { getTranslator } from "@/lib/i18n-server";
+import {
+  canAccessEvent,
+  canMutateSubmission,
+  phaseLockMessage,
+} from "@/lib/phase-access";
 import { canSeeModeration } from "@/lib/visibility";
 
 export default async function DashboardPage() {
@@ -17,10 +23,23 @@ export default async function DashboardPage() {
   const { t } = await getTranslator();
   const db = await readDb();
   const event = getUserEvent(db, user);
+
+  if (event && !canAccessEvent(event.phase, user)) {
+    return (
+      <PhaseLockScreen
+        user={user}
+        phase={event.phase}
+        title="Event not open for your track"
+        message={phaseLockMessage(event.phase, user)}
+      />
+    );
+  }
+
   const projects = event
     ? db.projects.filter((p) => p.eventId === event.id)
     : [];
   const showModeration = canSeeModeration(user);
+  const canSubmit = canMutateSubmission(event?.phase, user);
 
   return (
     <div className="min-h-screen">
@@ -47,7 +66,7 @@ export default async function DashboardPage() {
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            {user.role === "participant" && (
+            {user.role === "participant" && canSubmit && (
               <Link
                 href="/submit"
                 className="rounded-full border border-sky-300 bg-white px-5 py-2.5 text-sm font-semibold text-sky-800 shadow-sm hover:bg-sky-50"
@@ -55,7 +74,7 @@ export default async function DashboardPage() {
                 {user.projectId ? t("dashboard.editMine") : t("dashboard.submit")}
               </Link>
             )}
-            {user.role === "voter" && (
+            {user.role === "voter" && event?.phase === "voting" && (
               <Link
                 href="/vote"
                 className="rounded-full bg-sky-700 px-5 py-2.5 text-sm font-semibold text-white shadow hover:bg-sky-800"
@@ -66,7 +85,7 @@ export default async function DashboardPage() {
           </div>
         </div>
 
-        {user.role === "participant" && !user.projectId && (
+        {user.role === "participant" && !user.projectId && canSubmit && (
           <div className="bhx-panel mb-6 p-5">
             <h2 className="font-display text-lg font-semibold text-sky-950">
               {t("dashboard.joinTeamTitle")}
@@ -78,6 +97,13 @@ export default async function DashboardPage() {
               <TeamJoinForm />
             </div>
           </div>
+        )}
+
+        {user.role === "participant" && !canSubmit && (
+          <p className="mb-6 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+            Submissions are locked in the <strong>{event?.phase}</strong> phase.
+            You can still browse projects.
+          </p>
         )}
 
         <div className="grid gap-4 md:grid-cols-2">

@@ -125,6 +125,7 @@ describe("scoring", () => {
           participantJoinCode: "HACK",
           voterJoinCode: "VOTE",
           judgeInviteCode: "JUDGE",
+          organizerJoinCode: "ORG",
           peerVoteLimit: 3,
           peerVotePoints: 1,
           rubric: [],

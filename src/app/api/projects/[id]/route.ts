@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
 import { getProject, readDb, updateDb } from "@/lib/db";
+import { denySubmissionMutation } from "@/lib/phase-access";
 import { runProjectChecks } from "@/lib/run-checks";
 import { normalizeProjectInput } from "@/lib/project-fields";
 import { sanitizeProjectForViewer } from "@/lib/sanitize-project";
@@ -60,10 +61,11 @@ export async function PATCH(
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
   const event = db.events.find((e) => e.id === project.eventId);
-  if (!isAdmin && event?.phase !== "submission") {
+  const mutation = denySubmissionMutation(event?.phase, user);
+  if (!mutation.ok) {
     return NextResponse.json(
-      { error: "Projects can only be edited during submission" },
-      { status: 400 },
+      { error: mutation.error },
+      { status: mutation.status },
     );
   }
 

@@ -1,9 +1,15 @@
 import Link from "next/link";
 import { SiteHeader } from "@/components/site-header";
+import { PhaseLockScreen } from "@/components/phase-lock";
 import { Badge } from "@/components/ui/badge";
 import { getSessionUser } from "@/lib/auth";
 import { getUserEvent, readDb } from "@/lib/db";
 import { getTranslator } from "@/lib/i18n-server";
+import {
+  canAccessEvent,
+  isAdminRole,
+  phaseLockMessage,
+} from "@/lib/phase-access";
 import { buildLeaderboard } from "@/lib/scoring";
 import { canSeeModeration } from "@/lib/visibility";
 
@@ -12,6 +18,29 @@ export default async function LeaderboardPage() {
   const { t } = await getTranslator();
   const db = await readDb();
   const showModeration = canSeeModeration(user);
+  const event = user ? getUserEvent(db, user) : db.events[0];
+
+  if (
+    event &&
+    !isAdminRole(user?.role) &&
+    ((user && !canAccessEvent(event.phase, user)) ||
+      (!user && (event.phase === "draft" || event.phase === "closed")))
+  ) {
+    return (
+      <PhaseLockScreen
+        user={user}
+        phase={event.phase}
+        title="Leaderboard unavailable"
+        message={
+          user
+            ? phaseLockMessage(event.phase, user)
+            : event.phase === "closed"
+              ? "Event is closed. Only organizers can access it."
+              : "Event is in draft."
+        }
+      />
+    );
+  }
 
   if (user?.role === "voter") {
     return (
@@ -35,7 +64,6 @@ export default async function LeaderboardPage() {
     );
   }
 
-  const event = user ? getUserEvent(db, user) : db.events[0];
   const rows = event
     ? buildLeaderboard(db, event.id).filter(
         (row) => showModeration || !row.disqualified,

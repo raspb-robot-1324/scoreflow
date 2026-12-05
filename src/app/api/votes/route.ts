@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
 import { readDb, updateDb } from "@/lib/db";
+import { denyVoting } from "@/lib/phase-access";
 import { validatePeerBallot } from "@/lib/scoring";
 
 export async function GET() {
@@ -30,20 +31,21 @@ export async function POST(request: Request) {
   if (!user) {
     return NextResponse.json({ error: "Sign in required" }, { status: 401 });
   }
-  if (user.role !== "voter") {
-    return NextResponse.json(
-      {
-        error:
-          "Only the voting track can cast peer votes. Presenters submit projects; they do not vote.",
-      },
-      { status: 403 },
-    );
-  }
-
   const body = (await request.json()) as { projectIds?: string[] };
   const projectIds = body.projectIds ?? [];
 
   const db = await readDb();
+  const event = user.eventId
+    ? db.events.find((e) => e.id === user.eventId)
+    : undefined;
+  const voteGate = denyVoting(event?.phase, user);
+  if (!voteGate.ok) {
+    return NextResponse.json(
+      { error: voteGate.error },
+      { status: voteGate.status },
+    );
+  }
+
   const error = validatePeerBallot(user.id, projectIds, db);
   if (error) {
     return NextResponse.json({ error }, { status: 400 });

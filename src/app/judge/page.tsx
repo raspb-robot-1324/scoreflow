@@ -45,7 +45,13 @@ export default function JudgePage() {
       return;
     }
     setUser(session.user);
-    const data = await fetch("/api/judge").then((r) => r.json());
+    const res = await fetch("/api/judge");
+    const data = await res.json();
+    if (!res.ok) {
+      setError(data.error || t("common.error"));
+      setLoading(false);
+      return;
+    }
     if (!data.projects) {
       setError(data.error || t("common.error"));
       setLoading(false);

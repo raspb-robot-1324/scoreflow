@@ -22,6 +22,10 @@ Adapted from Hack Club [Podium](https://github.com/hackclub/podium) for Brébeuf
 - Organizers create events from the admin console
 - Auto-generated codes: presenter, voter, judge (regeneratable)
 - Phases: `draft → submission → voting → judging → closed`
+  - **draft** — organizers + judges only
+  - **submission** — presenters create/edit write-ups
+  - **voting / judging** — presenters locked; votes only in **voting**; judging scores in voting+judging
+  - **closed** — organizers only
 - Multi-event support with active event switch
 - Organizer setup checklist
 - Booth number assignment per project

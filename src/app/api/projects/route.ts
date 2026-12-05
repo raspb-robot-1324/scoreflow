@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { randomUUID } from "crypto";
 import { getSessionUser } from "@/lib/auth";
-import { readDb, updateDb } from "@/lib/db";
+import { getEvent, getUserEvent, readDb, updateDb } from "@/lib/db";
 import { emptyChecks } from "@/lib/scoring";
 import { runProjectChecks } from "@/lib/run-checks";
 import { normalizeProjectInput } from "@/lib/project-fields";
@@ -10,11 +10,17 @@ import type { Project } from "@/lib/types";
 export async function GET() {
   const db = await readDb();
   const user = await getSessionUser();
+  const event = user?.eventId
+    ? getEvent(db, user.eventId)
+    : getUserEvent(db, user ?? {});
+  const eventId = event?.id;
   return NextResponse.json({
-    projects: db.projects,
+    projects: eventId
+      ? db.projects.filter((p) => p.eventId === eventId)
+      : db.projects,
     users: db.users,
     me: user,
-    event: db.event,
+    event: event ?? null,
   });
 }
 
@@ -23,15 +29,23 @@ export async function POST(request: Request) {
   if (!user) {
     return NextResponse.json({ error: "Sign in required" }, { status: 401 });
   }
-  if (user.role !== "participant" && user.role !== "admin") {
+  if (user.role !== "participant") {
     return NextResponse.json(
-      { error: "Only participants can create projects" },
+      {
+        error:
+          "Only the presenting track can create projects. Voters and judges use different codes.",
+      },
       { status: 403 },
+    );
+  }
+  if (!user.eventId) {
+    return NextResponse.json(
+      { error: "Join an event with the presenter code first" },
+      { status: 400 },
     );
   }
 
   const body = normalizeProjectInput(await request.json());
-
   if (!body.name || !body.githubUrl) {
     return NextResponse.json(
       { error: "Title and GitHub URL are required" },
@@ -40,9 +54,13 @@ export async function POST(request: Request) {
   }
 
   const db = await readDb();
-  if (db.event.phase !== "submission" && user.role !== "admin") {
+  const event = getEvent(db, user.eventId);
+  if (!event) {
+    return NextResponse.json({ error: "Event not found" }, { status: 404 });
+  }
+  if (event.phase !== "submission") {
     return NextResponse.json(
-      { error: "Submissions are closed" },
+      { error: "Submissions are closed for this event" },
       { status: 400 },
     );
   }
@@ -57,14 +75,14 @@ export async function POST(request: Request) {
     ...body,
     memberIds: [user.id],
   };
-
   const checks = await runProjectChecks(draftFields);
 
   const project: Project = {
     id: `project-${randomUUID().slice(0, 8)}`,
+    eventId: event.id,
     ...body,
     memberIds: [user.id],
-    joinCode: `BHX${randomUUID().slice(0, 4).toUpperCase()}`,
+    joinCode: `TEAM${randomUUID().slice(0, 4).toUpperCase()}`,
     checks: checks ?? emptyChecks(),
     vetoed: false,
     aiFlagged: false,

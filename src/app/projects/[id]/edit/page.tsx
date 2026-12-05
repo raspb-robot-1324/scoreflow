@@ -3,7 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { SiteHeader } from "@/components/site-header";
 import { SubmissionForm } from "@/components/submission-form";
 import { getSessionUser } from "@/lib/auth";
-import { getProject, readDb } from "@/lib/db";
+import { getEvent, getProject, readDb } from "@/lib/db";
 
 export default async function EditProjectPage({
   params,
@@ -17,9 +17,10 @@ export default async function EditProjectPage({
   const project = getProject(db, id);
   if (!project) notFound();
 
+  const event = getEvent(db, project.eventId);
   const canEdit =
     user.role === "admin" ||
-    (project.memberIds.includes(user.id) && db.event.phase === "submission");
+    (project.memberIds.includes(user.id) && event?.phase === "submission");
   if (!canEdit) {
     redirect(`/projects/${id}`);
   }

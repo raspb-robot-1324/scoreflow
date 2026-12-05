@@ -28,13 +28,14 @@ export default function VotePage() {
         router.replace("/login");
         return;
       }
-      if (session.user.role !== "participant") {
-        setError("Peer voting is for participants only. Switch to a participant demo user.");
-        setUser(session.user);
+      setUser(session.user);
+      if (session.user.role !== "voter") {
+        setError(
+          "Peer voting is only for the separate voting track — not presenters. Join with the voter code (demo: BHX-VOTE).",
+        );
         setLoading(false);
         return;
       }
-      setUser(session.user);
       const [proj, votes] = await Promise.all([
         fetch("/api/projects").then((r) => r.json()),
         fetch("/api/votes").then((r) => r.json()),
@@ -87,24 +88,19 @@ export default function VotePage() {
     }
   }
 
-  const votable = projects.filter(
-    (p) =>
-      !p.vetoed &&
-      user &&
-      !p.memberIds.includes(user.id) &&
-      user.projectId !== p.id,
-  );
+  const votable = projects.filter((p) => !p.vetoed);
 
   return (
     <div className="min-h-screen">
       <SiteHeader user={user} />
       <main className="mx-auto max-w-6xl px-4 py-8 md:px-6">
         <h1 className="font-display text-3xl font-bold text-sky-950 md:text-4xl">
-          Participant peer voting
+          Voting track — top {limit}
         </h1>
         <p className="mt-2 max-w-2xl text-sky-900/70">
-          Pick your top {limit} projects. Order does not matter — each selection
-          is worth {event?.peerVotePoints ?? 1} point on the leaderboard.
+          You are on the <strong>unrelated voting track</strong>. Presenters
+          cannot vote. Pick your top {limit} presenting projects — each is worth{" "}
+          {event?.peerVotePoints ?? 1} point.
         </p>
 
         <div className="mt-4 flex flex-wrap items-center gap-3">
@@ -114,6 +110,11 @@ export default function VotePage() {
           {existing && (
             <Badge variant="outline" className="border-emerald-300 text-emerald-800">
               Ballot on file
+            </Badge>
+          )}
+          {event && (
+            <Badge variant="outline" className="capitalize">
+              phase: {event.phase}
             </Badge>
           )}
         </div>
@@ -130,7 +131,7 @@ export default function VotePage() {
           </p>
         )}
 
-        {!loading && user?.role === "participant" && (
+        {!loading && user?.role === "voter" && (
           <>
             <div className="mt-8 grid gap-4 md:grid-cols-2">
               {votable.map((project) => {
@@ -171,7 +172,7 @@ export default function VotePage() {
                       onClick={(e) => e.stopPropagation()}
                       className="mt-4 inline-block text-sm text-sky-700 hover:underline"
                     >
-                      Open details
+                      Open write-up
                     </Link>
                   </button>
                 );

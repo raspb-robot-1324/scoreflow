@@ -1,4 +1,4 @@
-export type Role = "participant" | "judge" | "admin";
+export type Role = "unassigned" | "participant" | "voter" | "judge" | "admin";
 
 export type EventPhase = "draft" | "submission" | "voting" | "judging" | "closed";
 
@@ -16,7 +16,6 @@ export interface ProjectChecks {
   submission: CheckResult;
   website: CheckResult;
   ci: CheckResult;
-  /** Optional mirror — only runs when a Devpost URL is provided */
   devpost: CheckResult;
 }
 
@@ -25,42 +24,30 @@ export interface User {
   name: string;
   email: string;
   role: Role;
+  /** Event this person joined (presenters, voters, judges). */
+  eventId?: string;
+  /** Presenter-only: project membership. */
   projectId?: string;
 }
 
-/**
- * On-platform submission — everything teams would normally fill on Devpost,
- * hosted directly on BrébeufHx Judging / Podium.
- */
 export interface Project {
   id: string;
-  /** Project title */
+  eventId: string;
   name: string;
-  /** Elevator pitch / subtitle */
   tagline: string;
-  /** "About the project" long description */
   description: string;
-  /** Inspiration / problem statement */
   inspiration: string;
-  /** How we built it */
   howWeBuilt: string;
-  /** Challenges we ran into */
   challenges: string;
-  /** Accomplishments we're proud of */
   accomplishments: string;
-  /** What's next */
   whatsNext: string;
-  /** Topic / track tags */
   tags: string[];
-  /** Technologies / "Built with" */
   builtWith: string[];
   githubUrl: string;
   websiteUrl?: string;
   videoUrl?: string;
   imageUrl?: string;
-  /** Optional external Devpost mirror */
   devpostUrl?: string;
-  /** Extra teammate display names not yet linked to accounts */
   memberNames: string[];
   memberIds: string[];
   joinCode: string;
@@ -83,6 +70,7 @@ export interface RubricCriterion {
 
 export interface PeerBallot {
   voterId: string;
+  eventId: string;
   projectIds: string[];
   submittedAt: string;
 }
@@ -100,18 +88,32 @@ export interface JudgeScore {
   submittedAt: string;
 }
 
+/**
+ * Presenters (participants) submit projects.
+ * Voters are a separate unrelated track — they peer-vote, they do not present.
+ */
 export interface EventConfig {
   id: string;
   name: string;
   slug: string;
+  description: string;
   phase: EventPhase;
+  /** Shared with presenting teams / hackers. */
+  participantJoinCode: string;
+  /** Shared with the unrelated voting track. */
+  voterJoinCode: string;
+  /** Shared with designated judges. */
+  judgeInviteCode: string;
   peerVoteLimit: number;
   peerVotePoints: number;
   rubric: RubricCriterion[];
+  ownerId: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface AppDatabase {
-  event: EventConfig;
+  events: EventConfig[];
   users: User[];
   projects: Project[];
   peerBallots: PeerBallot[];
@@ -136,10 +138,10 @@ export interface SessionUser {
   name: string;
   email: string;
   role: Role;
+  eventId?: string;
   projectId?: string;
 }
 
-/** Parsed fields from an optional Devpost import */
 export interface DevpostImportPayload {
   name?: string;
   tagline?: string;
@@ -158,4 +160,17 @@ export interface DevpostImportPayload {
   memberNames?: string[];
   devpostUrl: string;
   warnings: string[];
+}
+
+export interface OrganizerChecklist {
+  hasEvent: boolean;
+  eventNamed: boolean;
+  codesReady: boolean;
+  hasParticipants: boolean;
+  hasVoters: boolean;
+  hasJudges: boolean;
+  hasProjects: boolean;
+  hasAssignments: boolean;
+  rubricReady: boolean;
+  phaseOpen: boolean;
 }

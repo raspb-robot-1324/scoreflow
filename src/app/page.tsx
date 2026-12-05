@@ -6,7 +6,12 @@ import { readDb } from "@/lib/db";
 
 export default async function HomePage() {
   const [user, db] = await Promise.all([getSessionUser(), readDb()]);
-  const href = user ? "/dashboard" : "/login";
+  const href = user
+    ? user.role === "unassigned"
+      ? "/join"
+      : "/dashboard"
+    : "/login";
+  const event = db.events[0];
 
   return (
     <main className="min-h-screen">
@@ -34,7 +39,7 @@ export default async function HomePage() {
               href={href}
               className="rounded-full border border-white/40 bg-white/10 px-4 py-2 text-sm font-medium backdrop-blur transition hover:bg-white/20"
             >
-              {user ? "Open dashboard" : "Enter judging"}
+              {user ? "Open app" : "Enter judging"}
             </Link>
           </div>
 
@@ -47,16 +52,15 @@ export default async function HomePage() {
               BrébeufHx 10.0
             </h1>
             <p className="rise-in-delay-2 mt-5 max-w-xl text-lg text-sky-50/90 md:text-xl">
-              Submit projects, run ship checks, cast peer votes, and score with a
-              designated judge rubric — built for Collège Jean-de-Brébeuf&apos;s
-              bilingual hackathon.
+              Presenters ship write-ups here. A separate voting track casts top-3
+              peer votes. Designated judges score with your rubric.
             </p>
             <div className="rise-in-delay-2 mt-8 flex flex-wrap gap-3">
               <Link
                 href={href}
                 className="rounded-full bg-white px-6 py-3 text-base font-semibold text-sky-800 shadow-lg transition hover:-translate-y-0.5 hover:shadow-xl"
               >
-                {user ? "Continue as " + user.name.split(" ")[0] : "Start demo"}
+                {user ? "Continue" : "Create account / sign in"}
               </Link>
               <Link
                 href="/leaderboard"
@@ -66,9 +70,15 @@ export default async function HomePage() {
               </Link>
             </div>
             <p className="mt-6 text-sm text-sky-100/80">
-              Event phase: <span className="font-semibold capitalize">{db.event.phase}</span>
-              {" · "}
-              {db.projects.length} seeded projects ready to explore
+              {event ? (
+                <>
+                  {event.name} · phase{" "}
+                  <span className="font-semibold capitalize">{event.phase}</span>
+                  {" · "}demo codes HACK / VOTE / JUDGE on /join
+                </>
+              ) : (
+                "Organizers create the event from the admin console."
+              )}
             </p>
           </div>
         </div>

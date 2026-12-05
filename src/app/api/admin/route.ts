@@ -1,8 +1,12 @@
 import { NextResponse } from "next/server";
 import { randomUUID } from "crypto";
 import { getSessionUser } from "@/lib/auth";
-import { readDb, updateDb } from "@/lib/db";
-import { buildLeaderboard, defaultRubric } from "@/lib/scoring";
+import { getEvent, getUserEvent, readDb, updateDb } from "@/lib/db";
+import {
+  buildLeaderboard,
+  buildOrganizerChecklist,
+  defaultRubric,
+} from "@/lib/scoring";
 import type { EventPhase, RubricCriterion } from "@/lib/types";
 
 async function requireAdmin() {
@@ -24,14 +28,35 @@ export async function GET() {
   const auth = await requireAdmin();
   if (auth.error) return auth.error;
   const db = await readDb();
+  const event = getUserEvent(db, auth.user!) ?? db.events[0];
+  if (!event) {
+    return NextResponse.json({
+      event: null,
+      events: [],
+      users: db.users,
+      projects: [],
+      assignments: [],
+      judgeScores: [],
+      peerBallots: [],
+      leaderboard: [],
+      checklist: null,
+    });
+  }
+
+  const projects = db.projects.filter((p) => p.eventId === event.id);
+  const projectIds = new Set(projects.map((p) => p.id));
   return NextResponse.json({
-    event: db.event,
-    users: db.users,
-    projects: db.projects,
-    assignments: db.assignments,
-    judgeScores: db.judgeScores,
-    peerBallots: db.peerBallots,
-    leaderboard: buildLeaderboard(db),
+    event,
+    events: db.events,
+    users: db.users.filter(
+      (u) => u.eventId === event.id || u.role === "admin",
+    ),
+    projects,
+    assignments: db.assignments.filter((a) => projectIds.has(a.projectId)),
+    judgeScores: db.judgeScores.filter((s) => projectIds.has(s.projectId)),
+    peerBallots: db.peerBallots.filter((b) => b.eventId === event.id),
+    leaderboard: buildLeaderboard(db, event.id),
+    checklist: buildOrganizerChecklist(db, event.id),
   });
 }
 
@@ -41,6 +66,7 @@ export async function PATCH(request: Request) {
 
   const body = (await request.json()) as {
     action?: string;
+    eventId?: string;
     phase?: EventPhase;
     rubric?: RubricCriterion[];
     judgeId?: string;
@@ -48,19 +74,35 @@ export async function PATCH(request: Request) {
     reason?: string;
     note?: string;
     userId?: string;
-    role?: "participant" | "judge" | "admin";
+    role?: "participant" | "voter" | "judge" | "admin" | "unassigned";
   };
 
   const db = await readDb();
+  const eventId =
+    body.eventId ||
+    auth.user!.eventId ||
+    getUserEvent(db, auth.user!)?.id ||
+    db.events[0]?.id;
+
+  if (!eventId || !getEvent(db, eventId)) {
+    return NextResponse.json(
+      { error: "Create an event first" },
+      { status: 400 },
+    );
+  }
 
   if (body.action === "setPhase") {
     if (!body.phase) {
       return NextResponse.json({ error: "phase required" }, { status: 400 });
     }
     const next = await updateDb((draft) => {
-      draft.event.phase = body.phase!;
+      const event = draft.events.find((e) => e.id === eventId);
+      if (event) {
+        event.phase = body.phase!;
+        event.updatedAt = new Date().toISOString();
+      }
     });
-    return NextResponse.json({ event: next.event });
+    return NextResponse.json({ event: getEvent(next, eventId) });
   }
 
   if (body.action === "setRubric") {
@@ -76,25 +118,31 @@ export async function PATCH(request: Request) {
       }
     }
     const next = await updateDb((draft) => {
-      draft.event.rubric = body.rubric!.map((c) => ({
+      const event = draft.events.find((e) => e.id === eventId);
+      if (!event) return;
+      event.rubric = body.rubric!.map((c) => ({
         id: c.id || `crit-${randomUUID().slice(0, 6)}`,
         name: c.name.trim(),
         description: c.description?.trim() || "",
         maxScore: Number(c.maxScore),
         weight: Number(c.weight),
       }));
+      event.updatedAt = new Date().toISOString();
     });
-    return NextResponse.json({ event: next.event });
+    return NextResponse.json({ event: getEvent(next, eventId) });
   }
 
   if (body.action === "resetRubric") {
     const next = await updateDb((draft) => {
-      draft.event.rubric = defaultRubric();
+      const event = draft.events.find((e) => e.id === eventId);
+      if (!event) return;
+      event.rubric = defaultRubric();
+      event.updatedAt = new Date().toISOString();
     });
-    return NextResponse.json({ event: next.event });
+    return NextResponse.json({ event: getEvent(next, eventId) });
   }
 
-  if (body.action === "assignJudge") {
+  if (body.action === "assignJudge" || body.action === "unassignJudge") {
     if (!body.judgeId || !body.projectId) {
       return NextResponse.json(
         { error: "judgeId and projectId required" },
@@ -102,37 +150,29 @@ export async function PATCH(request: Request) {
       );
     }
     const judge = db.users.find((u) => u.id === body.judgeId);
-    if (!judge || (judge.role !== "judge" && judge.role !== "admin")) {
+    if (
+      body.action === "assignJudge" &&
+      (!judge || (judge.role !== "judge" && judge.role !== "admin"))
+    ) {
       return NextResponse.json({ error: "Invalid judge" }, { status: 400 });
     }
-    if (!db.projects.some((p) => p.id === body.projectId)) {
-      return NextResponse.json({ error: "Project not found" }, { status: 404 });
-    }
     const next = await updateDb((draft) => {
-      const exists = draft.assignments.some(
-        (a) => a.judgeId === body.judgeId && a.projectId === body.projectId,
-      );
-      if (!exists) {
-        draft.assignments.push({
-          judgeId: body.judgeId!,
-          projectId: body.projectId!,
-        });
+      if (body.action === "assignJudge") {
+        const exists = draft.assignments.some(
+          (a) => a.judgeId === body.judgeId && a.projectId === body.projectId,
+        );
+        if (!exists) {
+          draft.assignments.push({
+            judgeId: body.judgeId!,
+            projectId: body.projectId!,
+          });
+        }
+      } else {
+        draft.assignments = draft.assignments.filter(
+          (a) =>
+            !(a.judgeId === body.judgeId && a.projectId === body.projectId),
+        );
       }
-    });
-    return NextResponse.json({ assignments: next.assignments });
-  }
-
-  if (body.action === "unassignJudge") {
-    if (!body.judgeId || !body.projectId) {
-      return NextResponse.json(
-        { error: "judgeId and projectId required" },
-        { status: 400 },
-      );
-    }
-    const next = await updateDb((draft) => {
-      draft.assignments = draft.assignments.filter(
-        (a) => !(a.judgeId === body.judgeId && a.projectId === body.projectId),
-      );
     });
     return NextResponse.json({ assignments: next.assignments });
   }
@@ -141,11 +181,9 @@ export async function PATCH(request: Request) {
     if (!body.projectId) {
       return NextResponse.json({ error: "projectId required" }, { status: 400 });
     }
-    if (!db.projects.some((p) => p.id === body.projectId)) {
-      return NextResponse.json({ error: "Not found" }, { status: 404 });
-    }
     const next = await updateDb((draft) => {
-      const p = draft.projects.find((x) => x.id === body.projectId)!;
+      const p = draft.projects.find((x) => x.id === body.projectId);
+      if (!p) return;
       if (body.action === "veto") {
         p.vetoed = true;
         p.vetoReason = body.reason?.trim() || "Vetoed by organizers";
@@ -164,11 +202,9 @@ export async function PATCH(request: Request) {
     if (!body.projectId) {
       return NextResponse.json({ error: "projectId required" }, { status: 400 });
     }
-    if (!db.projects.some((p) => p.id === body.projectId)) {
-      return NextResponse.json({ error: "Not found" }, { status: 404 });
-    }
     const next = await updateDb((draft) => {
-      const p = draft.projects.find((x) => x.id === body.projectId)!;
+      const p = draft.projects.find((x) => x.id === body.projectId);
+      if (!p) return;
       if (body.action === "flagAi") {
         p.aiFlagged = true;
         p.aiFlagNote = body.note?.trim() || "Flagged for excessive AI usage";
@@ -190,15 +226,28 @@ export async function PATCH(request: Request) {
         { status: 400 },
       );
     }
-    if (!db.users.some((u) => u.id === body.userId)) {
-      return NextResponse.json({ error: "Not found" }, { status: 404 });
-    }
     const next = await updateDb((draft) => {
-      const u = draft.users.find((x) => x.id === body.userId)!;
+      const u = draft.users.find((x) => x.id === body.userId);
+      if (!u) return;
       u.role = body.role!;
+      if (body.role !== "participant") u.projectId = undefined;
     });
     return NextResponse.json({
       user: next.users.find((u) => u.id === body.userId),
+    });
+  }
+
+  if (body.action === "switchEvent") {
+    if (!body.eventId) {
+      return NextResponse.json({ error: "eventId required" }, { status: 400 });
+    }
+    const next = await updateDb((draft) => {
+      const u = draft.users.find((x) => x.id === auth.user!.id);
+      if (u) u.eventId = body.eventId;
+    });
+    return NextResponse.json({
+      user: next.users.find((u) => u.id === auth.user!.id),
+      event: getEvent(next, body.eventId),
     });
   }
 

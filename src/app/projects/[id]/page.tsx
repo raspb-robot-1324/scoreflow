@@ -5,7 +5,7 @@ import { CheckDetails } from "@/components/check-badges";
 import { RevalidateButton } from "@/components/revalidate-button";
 import { Badge } from "@/components/ui/badge";
 import { getSessionUser } from "@/lib/auth";
-import { getProject, readDb } from "@/lib/db";
+import { getEvent, getProject, readDb } from "@/lib/db";
 
 export default async function ProjectPage({
   params,
@@ -20,9 +20,10 @@ export default async function ProjectPage({
   if (!project) notFound();
 
   const members = db.users.filter((u) => project.memberIds.includes(u.id));
+  const event = getEvent(db, project.eventId);
   const canEdit =
     user.role === "admin" ||
-    (project.memberIds.includes(user.id) && db.event.phase === "submission");
+    (project.memberIds.includes(user.id) && event?.phase === "submission");
 
   const sections = [
     { title: "About", body: project.description },

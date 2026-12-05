@@ -22,7 +22,7 @@ export async function GET(
     members,
     assignments,
     judgeScores,
-    event: db.event,
+    event: db.events.find((e) => e.id === project.eventId) ?? null,
   });
 }
 
@@ -51,7 +51,8 @@ export async function PATCH(
   if (!isMember && !isAdmin) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
-  if (!isAdmin && db.event.phase !== "submission") {
+  const event = db.events.find((e) => e.id === project.eventId);
+  if (!isAdmin && event?.phase !== "submission") {
     return NextResponse.json(
       { error: "Projects can only be edited during submission" },
       { status: 400 },

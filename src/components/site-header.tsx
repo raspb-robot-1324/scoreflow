@@ -8,12 +8,13 @@ import type { SessionUser } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const links = [
-  { href: "/dashboard", label: "Projects" },
-  { href: "/submit", label: "Submit" },
-  { href: "/vote", label: "Peer vote" },
-  { href: "/judge", label: "Judge" },
-  { href: "/leaderboard", label: "Leaderboard" },
-  { href: "/admin", label: "Admin" },
+  { href: "/dashboard", label: "Projects", roles: ["admin", "judge", "participant", "voter"] },
+  { href: "/submit", label: "Submit", roles: ["participant", "admin"] },
+  { href: "/vote", label: "Peer vote", roles: ["voter"] },
+  { href: "/judge", label: "Judge", roles: ["judge", "admin"] },
+  { href: "/leaderboard", label: "Leaderboard", roles: ["admin", "judge", "participant", "voter", "unassigned"] },
+  { href: "/join", label: "Join code", roles: ["unassigned", "admin", "participant", "voter", "judge"] },
+  { href: "/admin", label: "Admin", roles: ["admin"] },
 ];
 
 export function SiteHeader({ user }: { user: SessionUser | null }) {
@@ -38,18 +39,8 @@ export function SiteHeader({ user }: { user: SessionUser | null }) {
         </Link>
         <nav className="hidden items-center gap-1 md:flex">
           {links.map((link) => {
-            if (link.href === "/admin" && user?.role !== "admin") return null;
-            if (link.href === "/judge" && user && user.role === "participant")
-              return null;
-            if (link.href === "/vote" && user && user.role !== "participant")
-              return null;
-            if (
-              link.href === "/submit" &&
-              user &&
-              user.role !== "participant" &&
-              user.role !== "admin"
-            )
-              return null;
+            if (user && !link.roles.includes(user.role)) return null;
+            if (!user && link.href !== "/leaderboard") return null;
             const active = pathname.startsWith(link.href);
             return (
               <Link

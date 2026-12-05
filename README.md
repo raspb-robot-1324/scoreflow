@@ -2,47 +2,38 @@
 
 Hackathon judging platform for **BrébeufHx 10.0**, adapted from [Hack Club Podium](https://github.com/hackclub/podium).
 
-Participants submit a full Devpost-style write-up **directly on this site** (title, story, tags, tech, members, GitHub, optional video). Devpost is optional — teams can import an existing Devpost page into Podium. Automated ship checks verify the write-up, GitHub, optional live websites, and CI/lint signals. Peers cast top-3 votes (1 point each), and designated judges score with an organizer-managed rubric.
-
-## Stack
-
-- Next.js (App Router) + TypeScript + Tailwind + shadcn/ui
-- File-backed JSON store (`data/store.json`) with seeded demo data
-- Demo role switcher (no email/magic-link required locally)
+**Presenters** submit Devpost-style write-ups on this site.  
+**Voters** are a **separate unrelated track** and cast top-3 peer votes (1 point each).  
+**Judges** score with an organizer rubric. Presenters do **not** peer-vote.
 
 ## Quick start
 
 ```bash
 npm install
-npm run dev
+npm run dev   # http://localhost:4310
+npm run test
+npm run lint
 ```
 
-Open [http://localhost:4310](http://localhost:4310).
+## How people get in
 
-### Useful scripts
+1. **Organizer** signs in as admin → creates event → shares three codes.
+2. Everyone creates an account on `/login` (or uses demo personas).
+3. On `/join`, enter the code for your track:
+   - Presenter code (demo: `BHX-HACK`) — submit projects
+   - Voter code (demo: `BHX-VOTE`) — peer vote only
+   - Judge code (demo: `BHX-JUDGE`) — rubric scoring
+4. Presenters create/join a team write-up. Voters open **Peer vote** when the phase allows.
+
+## Scripts
 
 | Command | Purpose |
 |---|---|
-| `npm run dev` | Dev server on port **4310** |
-| `npm run lint` | ESLint via Next.js |
-| `npm run test` | Vitest unit tests (validators + scoring) |
-| `npm run build` | Production build |
-| `npm start` | Serve production build on **4310** |
+| `npm run dev` | Dev server on **4310** |
+| `npm run lint` | ESLint |
+| `npm run test` | Vitest |
+| `npm run build` / `npm start` | Production |
 
-## Demo accounts
+Optional: `GITHUB_TOKEN` for higher GitHub API limits on ship checks.
 
-On `/login`, pick a seeded role:
-
-- **Organizer Alex** — admin console (phase, rubric, assignments, veto, AI flags)
-- **Judge Camille / Sam** — rubric scoring for assigned teams
-- **Participants** — gallery browsing + top-3 peer voting
-
-Use **Reset demo data** on the login page to restore the seed.
-
-Optional: set `GITHUB_TOKEN` for higher GitHub API rate limits when re-running live checks.
-
-## Inspiration / license notes
-
-Core product ideas (event phases, project submission, peer voting, repo validation) come from Hack Club’s open-source **Podium**. This app reimplements those flows for BrébeufHx with ice-blue branding, Devpost + deploy checks, dual voting (peers + judges), and organizer tools.
-
-See [FEATURES.md](./FEATURES.md) for the complete feature list.
+See [FEATURES.md](./FEATURES.md) for the full list.

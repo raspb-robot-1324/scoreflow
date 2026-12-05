@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
-import { readDb, updateDb } from "@/lib/db";
+import { getUserEvent, readDb, updateDb } from "@/lib/db";
 import { computeJudgeScore } from "@/lib/scoring";
 
 export async function GET() {
@@ -13,24 +13,30 @@ export async function GET() {
   }
 
   const db = await readDb();
+  const event = getUserEvent(db, user);
+  const eventProjects = event
+    ? db.projects.filter((p) => p.eventId === event.id)
+    : [];
   const assignedIds =
     user.role === "admin"
-      ? db.projects.map((p) => p.id)
+      ? eventProjects.map((p) => p.id)
       : db.assignments
           .filter((a) => a.judgeId === user.id)
           .map((a) => a.projectId);
 
-  const projects = db.projects.filter((p) => assignedIds.includes(p.id));
+  const projects = eventProjects.filter((p) => assignedIds.includes(p.id));
   const scores = db.judgeScores.filter(
-    (s) => user.role === "admin" || s.judgeId === user.id,
+    (s) =>
+      (user.role === "admin" || s.judgeId === user.id) &&
+      assignedIds.includes(s.projectId),
   );
 
   return NextResponse.json({
     projects,
     scores,
-    rubric: db.event.rubric,
-    assignments: db.assignments,
-    event: db.event,
+    rubric: event?.rubric ?? [],
+    assignments: db.assignments.filter((a) => assignedIds.includes(a.projectId)),
+    event: event ?? null,
   });
 }
 
@@ -57,16 +63,19 @@ export async function POST(request: Request) {
   }
 
   const db = await readDb();
-  if (db.event.phase !== "judging" && db.event.phase !== "voting") {
+  const project = db.projects.find((p) => p.id === body.projectId);
+  if (!project) {
+    return NextResponse.json({ error: "Project not found" }, { status: 404 });
+  }
+  const event = db.events.find((e) => e.id === project.eventId);
+  if (!event) {
+    return NextResponse.json({ error: "Event not found" }, { status: 404 });
+  }
+  if (event.phase !== "judging" && event.phase !== "voting") {
     return NextResponse.json(
       { error: "Judging is not open in this phase" },
       { status: 400 },
     );
-  }
-
-  const project = db.projects.find((p) => p.id === body.projectId);
-  if (!project) {
-    return NextResponse.json({ error: "Project not found" }, { status: 404 });
   }
   if (project.vetoed) {
     return NextResponse.json(
@@ -87,7 +96,7 @@ export async function POST(request: Request) {
     );
   }
 
-  for (const criterion of db.event.rubric) {
+  for (const criterion of event.rubric) {
     const value = body.scores[criterion.id];
     if (typeof value !== "number" || Number.isNaN(value)) {
       return NextResponse.json(
@@ -105,7 +114,7 @@ export async function POST(request: Request) {
     }
   }
 
-  const total = computeJudgeScore(body.scores, db.event.rubric);
+  const total = computeJudgeScore(body.scores, event.rubric);
 
   await updateDb((draft) => {
     draft.judgeScores = draft.judgeScores.filter(

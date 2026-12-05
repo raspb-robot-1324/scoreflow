@@ -1,6 +1,13 @@
 import { randomUUID } from "crypto";
 import { defaultRubric, emptyChecks } from "./scoring";
-import type { AppDatabase, CheckResult, Project, ProjectChecks, User } from "./types";
+import type {
+  AppDatabase,
+  CheckResult,
+  EventConfig,
+  Project,
+  ProjectChecks,
+  User,
+} from "./types";
 
 function pass(message: string): CheckResult {
   return { status: "pass", message, checkedAt: new Date().toISOString() };
@@ -16,24 +23,53 @@ function skipped(message: string): CheckResult {
 }
 
 export function createSeedDatabase(): AppDatabase {
+  const eventId = "event-brebeufhx-10";
   const admin: User = {
     id: "user-admin",
     name: "Organizer Alex",
     email: "organizer@brebeufhackathon.com",
     role: "admin",
+    eventId,
   };
   const judgeA: User = {
     id: "user-judge-a",
     name: "Judge Camille",
     email: "camille@brebeufhackathon.com",
     role: "judge",
+    eventId,
   };
   const judgeB: User = {
     id: "user-judge-b",
     name: "Judge Sam",
     email: "sam@brebeufhackathon.com",
     role: "judge",
+    eventId,
   };
+
+  // Unrelated track — these people vote, they do NOT present.
+  const voters: User[] = [
+    {
+      id: "user-voter-1",
+      name: "Voter Riley",
+      email: "riley.voter@example.com",
+      role: "voter",
+      eventId,
+    },
+    {
+      id: "user-voter-2",
+      name: "Voter Jordan",
+      email: "jordan.voter@example.com",
+      role: "voter",
+      eventId,
+    },
+    {
+      id: "user-voter-3",
+      name: "Voter Quinn",
+      email: "quinn.voter@example.com",
+      role: "voter",
+      eventId,
+    },
+  ];
 
   const teams = [
     {
@@ -147,8 +183,8 @@ export function createSeedDatabase(): AppDatabase {
       challenges: "",
       accomplishments: "",
       whatsNext: "",
-      tags: [],
-      builtWith: [],
+      tags: [] as string[],
+      builtWith: [] as string[],
       githubUrl: "https://github.com/this-repo-does-not-exist-xyz/demo",
       websiteUrl: "http://localhost:3000",
       members: [
@@ -158,7 +194,7 @@ export function createSeedDatabase(): AppDatabase {
     },
   ];
 
-  const users: User[] = [admin, judgeA, judgeB];
+  const users: User[] = [admin, judgeA, judgeB, ...voters];
   const projects: Project[] = [];
 
   const checkProfiles: ProjectChecks[] = [
@@ -219,12 +255,14 @@ export function createSeedDatabase(): AppDatabase {
         name: member.name,
         email: member.email,
         role: "participant",
+        eventId,
         projectId,
       });
     });
 
     projects.push({
       id: projectId,
+      eventId,
       name: team.name,
       tagline: team.tagline,
       description: team.description,
@@ -237,10 +275,10 @@ export function createSeedDatabase(): AppDatabase {
       builtWith: team.builtWith,
       githubUrl: team.githubUrl,
       websiteUrl: team.websiteUrl,
-      videoUrl: "videoUrl" in team ? team.videoUrl : undefined,
+      videoUrl: "videoUrl" in team ? (team as { videoUrl?: string }).videoUrl : undefined,
       memberNames: [],
       memberIds,
-      joinCode: `BHX${index + 1}${randomUUID().slice(0, 2).toUpperCase()}`,
+      joinCode: `TEAM${index + 1}${randomUUID().slice(0, 2).toUpperCase()}`,
       checks: checkProfiles[index] ?? emptyChecks(),
       vetoed: false,
       aiFlagged: index === 5,
@@ -253,31 +291,44 @@ export function createSeedDatabase(): AppDatabase {
     });
   });
 
+  const event: EventConfig = {
+    id: eventId,
+    name: "BrébeufHx 10.0",
+    slug: "brebeufhx-10",
+    description:
+      "Presenting track builds & ships. A separate voting track casts top-3 peer votes. Designated judges use the rubric.",
+    phase: "voting",
+    participantJoinCode: "BHX-HACK",
+    voterJoinCode: "BHX-VOTE",
+    judgeInviteCode: "BHX-JUDGE",
+    peerVoteLimit: 3,
+    peerVotePoints: 1,
+    rubric: defaultRubric(),
+    ownerId: admin.id,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+
   return {
-    event: {
-      id: "event-brebeufhx-10",
-      name: "BrébeufHx 10.0",
-      slug: "brebeufhx-10",
-      phase: "submission",
-      peerVoteLimit: 3,
-      peerVotePoints: 1,
-      rubric: defaultRubric(),
-    },
+    events: [event],
     users,
     projects,
     peerBallots: [
       {
-        voterId: "user-p1-m1",
+        voterId: "user-voter-1",
+        eventId,
         projectIds: ["project-2", "project-3", "project-5"],
         submittedAt: new Date().toISOString(),
       },
       {
-        voterId: "user-p2-m1",
+        voterId: "user-voter-2",
+        eventId,
         projectIds: ["project-1", "project-4", "project-5"],
         submittedAt: new Date().toISOString(),
       },
       {
-        voterId: "user-p3-m1",
+        voterId: "user-voter-3",
+        eventId,
         projectIds: ["project-1", "project-2", "project-4"],
         submittedAt: new Date().toISOString(),
       },

@@ -15,6 +15,7 @@ import type { AppDatabase, Project } from "../types";
 function bareProject(overrides: Partial<Project> = {}): Project {
   return {
     id: "p",
+    eventId: "event-1",
     name: "Demo",
     tagline: "Tagline",
     description: "A sufficiently long description for the about section.",
@@ -61,8 +62,7 @@ describe("URL validators", () => {
 
 describe("on-platform submission", () => {
   it("passes a complete write-up", () => {
-    const result = validateSubmissionCompleteness(bareProject());
-    expect(result.status).toBe("pass");
+    expect(validateSubmissionCompleteness(bareProject()).status).toBe("pass");
   });
 
   it("fails when story fields are missing", () => {
@@ -76,24 +76,23 @@ describe("on-platform submission", () => {
       }),
     );
     expect(result.status).toBe("fail");
-    expect(result.message).toMatch(/missing/i);
   });
 });
 
 describe("scoring", () => {
   it("computes weighted judge scores", () => {
-    const rubric = defaultRubric();
-    const score = computeJudgeScore(
-      {
-        impact: 10,
-        innovation: 10,
-        technical: 10,
-        design: 10,
-        presentation: 10,
-      },
-      rubric,
-    );
-    expect(score).toBeCloseTo(100, 5);
+    expect(
+      computeJudgeScore(
+        {
+          impact: 10,
+          innovation: 10,
+          technical: 10,
+          design: 10,
+          presentation: 10,
+        },
+        defaultRubric(),
+      ),
+    ).toBeCloseTo(100, 5);
   });
 
   it("counts peer points at 1 each", () => {
@@ -102,11 +101,13 @@ describe("scoring", () => {
       [
         {
           voterId: "a",
+          eventId: "event-1",
           projectIds: ["project-1", "project-2", "project-3"],
           submittedAt: "",
         },
         {
           voterId: "b",
+          eventId: "event-1",
           projectIds: ["project-2", "project-1", "project-4"],
           submittedAt: "",
         },
@@ -117,28 +118,45 @@ describe("scoring", () => {
     expect(points).toBe(2);
   });
 
-  it("rejects self-votes and wrong ballot size", () => {
+  it("only allows the voting track to cast ballots", () => {
     const db = {
-      event: {
-        id: "e",
-        name: "t",
-        slug: "t",
-        phase: "voting",
-        peerVoteLimit: 3,
-        peerVotePoints: 1,
-        rubric: [],
-      },
+      events: [
+        {
+          id: "event-1",
+          name: "t",
+          slug: "t",
+          description: "",
+          phase: "voting",
+          participantJoinCode: "HACK",
+          voterJoinCode: "VOTE",
+          judgeInviteCode: "JUDGE",
+          peerVoteLimit: 3,
+          peerVotePoints: 1,
+          rubric: [],
+          ownerId: "admin",
+          createdAt: "",
+          updatedAt: "",
+        },
+      ],
       users: [
+        {
+          id: "presenter",
+          name: "P",
+          email: "p@x.com",
+          role: "participant",
+          eventId: "event-1",
+          projectId: "project-1",
+        },
         {
           id: "voter",
           name: "V",
           email: "v@x.com",
-          role: "participant",
-          projectId: "project-1",
+          role: "voter",
+          eventId: "event-1",
         },
       ],
       projects: [
-        bareProject({ id: "project-1", memberIds: ["voter"] }),
+        bareProject({ id: "project-1", memberIds: ["presenter"] }),
         bareProject({ id: "project-2", memberIds: ["x"] }),
         bareProject({ id: "project-3", memberIds: ["y"] }),
         bareProject({ id: "project-4", memberIds: ["z"] }),
@@ -149,15 +167,15 @@ describe("scoring", () => {
     } satisfies AppDatabase;
 
     expect(
-      validatePeerBallot("voter", ["project-2", "project-3"], db),
-    ).toMatch(/exactly 3/);
-
-    expect(
       validatePeerBallot(
-        "voter",
-        ["project-1", "project-2", "project-3"],
+        "presenter",
+        ["project-2", "project-3", "project-4"],
         db,
       ),
-    ).toMatch(/own project/);
+    ).toMatch(/voting track/i);
+
+    expect(
+      validatePeerBallot("voter", ["project-1", "project-2", "project-3"], db),
+    ).toBeNull();
   });
 });

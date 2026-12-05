@@ -1,7 +1,7 @@
 import { promises as fs } from "fs";
 import path from "path";
 import { createSeedDatabase } from "./seed";
-import type { AppDatabase } from "./types";
+import type { AppDatabase, EventConfig, User } from "./types";
 
 const DATA_DIR = path.join(process.cwd(), "data");
 const DB_PATH = path.join(DATA_DIR, "store.json");
@@ -12,7 +12,27 @@ async function ensureDb(): Promise<AppDatabase> {
   await fs.mkdir(DATA_DIR, { recursive: true });
   try {
     const raw = await fs.readFile(DB_PATH, "utf8");
-    return JSON.parse(raw) as AppDatabase;
+    const parsed = JSON.parse(raw) as AppDatabase;
+    // Migrate older single-event stores if needed
+    if (!parsed.events && (parsed as unknown as { event?: EventConfig }).event) {
+      const legacy = parsed as unknown as {
+        event: EventConfig;
+        users: User[];
+        projects: AppDatabase["projects"];
+        peerBallots: AppDatabase["peerBallots"];
+        assignments: AppDatabase["assignments"];
+        judgeScores: AppDatabase["judgeScores"];
+      };
+      return {
+        events: [legacy.event],
+        users: legacy.users,
+        projects: legacy.projects,
+        peerBallots: legacy.peerBallots,
+        assignments: legacy.assignments,
+        judgeScores: legacy.judgeScores,
+      };
+    }
+    return parsed;
   } catch {
     const seed = createSeedDatabase();
     await fs.writeFile(DB_PATH, JSON.stringify(seed, null, 2), "utf8");
@@ -62,4 +82,13 @@ export function getUser(db: AppDatabase, userId: string) {
 
 export function getProject(db: AppDatabase, projectId: string) {
   return db.projects.find((p) => p.id === projectId);
+}
+
+export function getEvent(db: AppDatabase, eventId: string) {
+  return db.events.find((e) => e.id === eventId);
+}
+
+export function getUserEvent(db: AppDatabase, user: User | { eventId?: string }) {
+  if (!user.eventId) return db.events[0];
+  return getEvent(db, user.eventId) ?? db.events[0];
 }

@@ -3,6 +3,7 @@ import type {
   EventConfig,
   JudgeScore,
   LeaderboardEntry,
+  OrganizerChecklist,
   PeerBallot,
   Project,
   ProjectChecks,
@@ -37,7 +38,6 @@ export function computeJudgeScore(
     totalWeight += criterion.weight;
   }
   if (totalWeight === 0) return 0;
-  // Scale to 0–100
   return (weighted / totalWeight) * 100;
 }
 
@@ -55,8 +55,15 @@ export function averageJudgeScore(
   return { average: sum / relevant.length, completed: relevant.length };
 }
 
-export function buildLeaderboard(db: AppDatabase): LeaderboardEntry[] {
-  const { projects, peerBallots, judgeScores, assignments, event } = db;
+export function buildLeaderboard(
+  db: AppDatabase,
+  eventId: string,
+): LeaderboardEntry[] {
+  const event = db.events.find((e) => e.id === eventId);
+  if (!event) return [];
+
+  const projects = db.projects.filter((p) => p.eventId === eventId);
+  const peerBallots = db.peerBallots.filter((b) => b.eventId === eventId);
 
   const entries: LeaderboardEntry[] = projects.map((project) => {
     const peer = peerPointsForProject(
@@ -64,15 +71,10 @@ export function buildLeaderboard(db: AppDatabase): LeaderboardEntry[] {
       peerBallots,
       event.peerVotePoints,
     );
-    const assigned = assignments.filter((a) => a.projectId === project.id);
-    const judge = averageJudgeScore(project.id, judgeScores, event.rubric);
+    const assigned = db.assignments.filter((a) => a.projectId === project.id);
+    const judge = averageJudgeScore(project.id, db.judgeScores, event.rubric);
 
-    // Combine: peer points + normalized judge score (judge contributes more weight)
-    // Peer max roughly = teamCount * peerVotePoints; we keep absolute peer points
-    // and add judge score (0-100). Organizers can sort by either column.
-    const totalScore = project.vetoed
-      ? 0
-      : peer.points + judge.average;
+    const totalScore = project.vetoed ? 0 : peer.points + judge.average;
 
     return {
       project,
@@ -100,7 +102,15 @@ export function validatePeerBallot(
   projectIds: string[],
   db: AppDatabase,
 ): string | null {
-  const { event, projects, users } = db;
+  const voter = db.users.find((u) => u.id === voterId);
+  if (!voter) return "Voter not found.";
+  if (voter.role !== "voter") {
+    return "Only the voting track can cast peer votes — presenters cannot vote.";
+  }
+  if (!voter.eventId) return "Join an event with a voter code first.";
+
+  const event = db.events.find((e) => e.id === voter.eventId);
+  if (!event) return "Event not found.";
   if (event.phase !== "voting" && event.phase !== "judging") {
     return "Peer voting is only open during the voting/judging phases.";
   }
@@ -111,14 +121,16 @@ export function validatePeerBallot(
   if (unique.size !== projectIds.length) {
     return "Duplicate projects in ballot are not allowed.";
   }
-  const voter = users.find((u) => u.id === voterId);
-  if (!voter) return "Voter not found.";
+
   for (const id of projectIds) {
-    const project = projects.find((p) => p.id === id);
-    if (!project) return `Unknown project: ${id}`;
+    const project = db.projects.find((p) => p.id === id);
+    if (!project || project.eventId !== event.id) {
+      return `Unknown project for this event: ${id}`;
+    }
     if (project.vetoed) return `Cannot vote for vetoed project: ${project.name}`;
-    if (project.memberIds.includes(voterId) || voter.projectId === id) {
-      return "You cannot vote for your own project.";
+    // Presenters shouldn't be voters, but double-block team membership.
+    if (project.memberIds.includes(voterId)) {
+      return "You cannot vote for a project you belong to.";
     }
   }
   return null;
@@ -184,4 +196,34 @@ export function canEditProject(
 ): boolean {
   if (!project.memberIds.includes(userId)) return false;
   return phase === "submission";
+}
+
+export function buildOrganizerChecklist(
+  db: AppDatabase,
+  eventId: string,
+): OrganizerChecklist {
+  const event = db.events.find((e) => e.id === eventId);
+  const users = db.users.filter((u) => u.eventId === eventId);
+  const projects = db.projects.filter((p) => p.eventId === eventId);
+  const projectIds = new Set(projects.map((p) => p.id));
+  const assignments = db.assignments.filter((a) => projectIds.has(a.projectId));
+
+  return {
+    hasEvent: Boolean(event),
+    eventNamed: Boolean(event?.name?.trim()),
+    codesReady: Boolean(
+      event?.participantJoinCode &&
+        event?.voterJoinCode &&
+        event?.judgeInviteCode,
+    ),
+    hasParticipants: users.some((u) => u.role === "participant"),
+    hasVoters: users.some((u) => u.role === "voter"),
+    hasJudges: users.some((u) => u.role === "judge"),
+    hasProjects: projects.length > 0,
+    hasAssignments: assignments.length > 0,
+    rubricReady: (event?.rubric.length ?? 0) > 0,
+    phaseOpen: Boolean(
+      event && event.phase !== "draft" && event.phase !== "closed",
+    ),
+  };
 }

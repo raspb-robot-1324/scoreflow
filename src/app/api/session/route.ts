@@ -1,19 +1,32 @@
 import { NextResponse } from "next/server";
-import { cookies } from "next/headers";
-import { SESSION_COOKIE, getSessionUser } from "@/lib/auth";
-import { getUser, readDb, resetDb } from "@/lib/db";
+import {
+  clearSessionCookie,
+  getSessionUser,
+  setSessionCookie,
+} from "@/lib/auth";
+import { getUser, getUserEvent, readDb, resetDb } from "@/lib/db";
+import { buildOrganizerChecklist } from "@/lib/scoring";
 
 export async function GET() {
   const user = await getSessionUser();
   const db = await readDb();
+  const event = user ? getUserEvent(db, user) : db.events[0];
   return NextResponse.json({
     user,
-    event: db.event,
+    event: event ?? null,
+    events: db.events.map((e) => ({
+      id: e.id,
+      name: e.name,
+      slug: e.slug,
+      phase: e.phase,
+    })),
+    checklist: event ? buildOrganizerChecklist(db, event.id) : null,
     demoUsers: db.users.map((u) => ({
       id: u.id,
       name: u.name,
       email: u.email,
       role: u.role,
+      eventId: u.eventId,
       projectId: u.projectId,
     })),
   });
@@ -27,14 +40,12 @@ export async function POST(request: Request) {
 
   if (body.action === "reset") {
     await resetDb();
-    const jar = await cookies();
-    jar.delete(SESSION_COOKIE);
+    await clearSessionCookie();
     return NextResponse.json({ ok: true, reset: true });
   }
 
   if (body.action === "logout") {
-    const jar = await cookies();
-    jar.delete(SESSION_COOKIE);
+    await clearSessionCookie();
     return NextResponse.json({ ok: true });
   }
 
@@ -48,12 +59,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "User not found" }, { status: 404 });
   }
 
-  const jar = await cookies();
-  jar.set(SESSION_COOKIE, user.id, {
-    httpOnly: true,
-    sameSite: "lax",
-    path: "/",
-  });
+  await setSessionCookie(user.id);
 
   return NextResponse.json({
     user: {
@@ -61,6 +67,7 @@ export async function POST(request: Request) {
       name: user.name,
       email: user.email,
       role: user.role,
+      eventId: user.eventId,
       projectId: user.projectId,
     },
   });

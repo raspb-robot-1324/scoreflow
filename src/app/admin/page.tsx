@@ -13,6 +13,7 @@ import type {
   EventPhase,
   JudgeAssignment,
   LeaderboardEntry,
+  OrganizerChecklist,
   Project,
   RubricCriterion,
   SessionUser,
@@ -31,15 +32,19 @@ export default function AdminPage() {
   const router = useRouter();
   const [user, setUser] = useState<SessionUser | null>(null);
   const [event, setEvent] = useState<EventConfig | null>(null);
+  const [events, setEvents] = useState<EventConfig[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
   const [users, setUsers] = useState<User[]>([]);
   const [assignments, setAssignments] = useState<JudgeAssignment[]>([]);
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
+  const [checklist, setChecklist] = useState<OrganizerChecklist | null>(null);
   const [rubric, setRubric] = useState<RubricCriterion[]>([]);
   const [judgeId, setJudgeId] = useState("");
   const [projectId, setProjectId] = useState("");
   const [vetoReason, setVetoReason] = useState("");
   const [aiNote, setAiNote] = useState("");
+  const [newEventName, setNewEventName] = useState("");
+  const [newEventDescription, setNewEventDescription] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -52,7 +57,7 @@ export default function AdminPage() {
     }
     setUser(session.user);
     if (session.user.role !== "admin") {
-      setError("Organizer tools require an admin demo account.");
+      setError("Organizer tools require an admin account.");
       setLoading(false);
       return;
     }
@@ -63,13 +68,17 @@ export default function AdminPage() {
       return;
     }
     setEvent(data.event);
-    setProjects(data.projects);
-    setUsers(data.users);
-    setAssignments(data.assignments);
-    setLeaderboard(data.leaderboard);
-    setRubric(data.event.rubric);
-    setJudgeId(data.users.find((u: User) => u.role === "judge")?.id || "");
-    setProjectId(data.projects[0]?.id || "");
+    setEvents(data.events ?? []);
+    setProjects(data.projects ?? []);
+    setUsers(data.users ?? []);
+    setAssignments(data.assignments ?? []);
+    setLeaderboard(data.leaderboard ?? []);
+    setChecklist(data.checklist);
+    setRubric(data.event?.rubric ?? []);
+    setJudgeId(
+      data.users?.find((u: User) => u.role === "judge")?.id || "",
+    );
+    setProjectId(data.projects?.[0]?.id || "");
     setLoading(false);
   }
 
@@ -87,12 +96,54 @@ export default function AdminPage() {
     const res = await fetch("/api/admin", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
+      body: JSON.stringify({
+        eventId: event?.id,
+        ...payload,
+      }),
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || "Action failed");
     await load();
     setMessage("Saved.");
+  }
+
+  async function createEvent() {
+    setError(null);
+    setMessage(null);
+    const res = await fetch("/api/events", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: newEventName,
+        description: newEventDescription,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setError(data.error || "Could not create event");
+      return;
+    }
+    setNewEventName("");
+    setNewEventDescription("");
+    setMessage(`Created ${data.event.name}. Share the track codes below.`);
+    await load();
+  }
+
+  async function patchEvent(payload: Record<string, unknown>) {
+    if (!event) return;
+    setError(null);
+    const res = await fetch("/api/events", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ eventId: event.id, ...payload }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setError(data.error || "Update failed");
+      return;
+    }
+    setMessage("Event updated.");
+    await load();
   }
 
   const judges = users.filter((u) => u.role === "judge" || u.role === "admin");
@@ -106,8 +157,9 @@ export default function AdminPage() {
             Organizer console
           </h1>
           <p className="mt-2 max-w-2xl text-sky-900/70">
-            Control event phase, edit the judge rubric, assign judges, apply
-            vetoes, and flag excessive AI usage.
+            Create the event, share three codes (presenters / voters / judges),
+            run phases, assign judges, and export results. Voters are a separate
+            track from presenters.
           </p>
         </div>
 
@@ -123,14 +175,121 @@ export default function AdminPage() {
           </p>
         )}
 
+        <section className="bhx-panel p-5 md:p-6">
+          <h2 className="font-display text-xl font-semibold text-sky-950">
+            Create event
+          </h2>
+          <div className="mt-4 grid gap-3 md:grid-cols-2">
+            <div>
+              <Label>Name</Label>
+              <Input
+                className="mt-1"
+                value={newEventName}
+                onChange={(e) => setNewEventName(e.target.value)}
+                placeholder="BrébeufHx 10.0"
+              />
+            </div>
+            <div>
+              <Label>Description</Label>
+              <Input
+                className="mt-1"
+                value={newEventDescription}
+                onChange={(e) => setNewEventDescription(e.target.value)}
+                placeholder="Presenting track + separate voting track"
+              />
+            </div>
+          </div>
+          <Button
+            className="mt-3 bg-sky-700 text-white hover:bg-sky-800"
+            onClick={createEvent}
+            disabled={!newEventName.trim()}
+          >
+            Create event
+          </Button>
+          {events.length > 1 && (
+            <div className="mt-4">
+              <Label>Active event</Label>
+              <select
+                className="mt-1 w-full rounded-lg border border-sky-200 bg-white px-3 py-2 text-sm md:max-w-md"
+                value={event?.id || ""}
+                onChange={(e) =>
+                  adminAction({
+                    action: "switchEvent",
+                    eventId: e.target.value,
+                  }).catch((err) => setError(err.message))
+                }
+              >
+                {events.map((e) => (
+                  <option key={e.id} value={e.id}>
+                    {e.name} ({e.phase})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+        </section>
+
+        {checklist && (
+          <section className="bhx-panel p-5 md:p-6">
+            <h2 className="font-display text-xl font-semibold text-sky-950">
+              Setup checklist
+            </h2>
+            <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+              {Object.entries(checklist).map(([key, ok]) => (
+                <li
+                  key={key}
+                  className={`rounded-lg border px-3 py-2 text-sm ${
+                    ok
+                      ? "border-emerald-200 bg-emerald-50 text-emerald-900"
+                      : "border-amber-200 bg-amber-50 text-amber-900"
+                  }`}
+                >
+                  {ok ? "✓" : "○"} {key}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
         {event && (
           <>
+            <section className="bhx-panel p-5 md:p-6">
+              <h2 className="font-display text-xl font-semibold text-sky-950">
+                Track codes — share carefully
+              </h2>
+              <div className="mt-4 grid gap-3 md:grid-cols-3">
+                <CodeCard
+                  title="Presenters"
+                  hint="Hackers who submit projects (no peer voting)"
+                  code={event.participantJoinCode}
+                />
+                <CodeCard
+                  title="Voters"
+                  hint="Unrelated track — top-3 peer votes only"
+                  code={event.voterJoinCode}
+                />
+                <CodeCard
+                  title="Judges"
+                  hint="Designated rubric scorers"
+                  code={event.judgeInviteCode}
+                />
+              </div>
+              <Button
+                variant="outline"
+                className="mt-4"
+                onClick={() => patchEvent({ regenerateCodes: true })}
+              >
+                Regenerate codes
+              </Button>
+            </section>
+
             <section className="bhx-panel p-5 md:p-6">
               <h2 className="font-display text-xl font-semibold text-sky-950">
                 Event phase
               </h2>
               <p className="mt-1 text-sm text-sky-800/65">
-                Current: <span className="font-semibold capitalize">{event.phase}</span>
+                Current:{" "}
+                <span className="font-semibold capitalize">{event.phase}</span>
               </p>
               <div className="mt-4 flex flex-wrap gap-2">
                 {phases.map((phase) => (
@@ -159,16 +318,26 @@ export default function AdminPage() {
                 <h2 className="font-display text-xl font-semibold text-sky-950">
                   Score rubric
                 </h2>
-                <Button
-                  variant="outline"
-                  onClick={() =>
-                    adminAction({ action: "resetRubric" }).catch((e) =>
-                      setError(e.message),
-                    )
-                  }
-                >
-                  Reset defaults
-                </Button>
+                <div className="flex gap-2">
+                  <Button
+                    variant="outline"
+                    onClick={() =>
+                      adminAction({ action: "resetRubric" }).catch((e) =>
+                        setError(e.message),
+                      )
+                    }
+                  >
+                    Reset defaults
+                  </Button>
+                  {event && (
+                    <a
+                      href={`/api/export/leaderboard?eventId=${event.id}`}
+                      className="inline-flex h-8 items-center rounded-lg border border-sky-200 bg-white px-3 text-sm font-medium text-sky-900 hover:bg-sky-50"
+                    >
+                      Export CSV
+                    </a>
+                  )}
+                </div>
               </div>
               <div className="mt-4 space-y-4">
                 {rubric.map((criterion, index) => (
@@ -354,7 +523,6 @@ export default function AdminPage() {
                     className="mt-1"
                     value={vetoReason}
                     onChange={(e) => setVetoReason(e.target.value)}
-                    placeholder="Rule violation, incomplete ship…"
                   />
                   <div className="mt-2 flex gap-2">
                     <Button
@@ -367,7 +535,7 @@ export default function AdminPage() {
                         }).catch((e) => setError(e.message))
                       }
                     >
-                      Veto selected project
+                      Veto selected
                     </Button>
                     <Button
                       variant="outline"
@@ -388,7 +556,6 @@ export default function AdminPage() {
                     className="mt-1"
                     value={aiNote}
                     onChange={(e) => setAiNote(e.target.value)}
-                    placeholder="Excessive AI with little human authorship…"
                   />
                   <div className="mt-2 flex gap-2">
                     <Button
@@ -401,7 +568,7 @@ export default function AdminPage() {
                         }).catch((e) => setError(e.message))
                       }
                     >
-                      Flag AI usage
+                      Flag AI
                     </Button>
                     <Button
                       variant="outline"
@@ -432,29 +599,37 @@ export default function AdminPage() {
                   </thead>
                   <tbody>
                     {leaderboard.map((row) => (
-                      <tr key={row.project.id} className="border-t border-sky-100">
+                      <tr
+                        key={row.project.id}
+                        className="border-t border-sky-100"
+                      >
                         <td className="py-3 font-medium text-sky-950">
                           {row.project.name}
                         </td>
                         <td className="text-xs text-sky-800/70">
                           G:{row.project.checks.github.status} W-up:
                           {row.project.checks.submission.status} W:
-                          {row.project.checks.website.status} CI:
-                          {row.project.checks.ci.status}
+                          {row.project.checks.website.status}
                         </td>
                         <td>
                           <div className="flex flex-wrap gap-1">
                             {row.project.vetoed && (
-                              <Badge className="bg-rose-600 text-white">Veto</Badge>
+                              <Badge className="bg-rose-600 text-white">
+                                Veto
+                              </Badge>
                             )}
                             {row.project.aiFlagged && (
-                              <Badge className="bg-amber-500 text-white">AI</Badge>
+                              <Badge className="bg-amber-500 text-white">
+                                AI
+                              </Badge>
                             )}
                           </div>
                         </td>
                         <td>{row.peerPoints}</td>
                         <td>{row.judgeScore.toFixed(1)}</td>
-                        <td className="font-semibold">{row.totalScore.toFixed(1)}</td>
+                        <td className="font-semibold">
+                          {row.totalScore.toFixed(1)}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -464,6 +639,26 @@ export default function AdminPage() {
           </>
         )}
       </main>
+    </div>
+  );
+}
+
+function CodeCard({
+  title,
+  hint,
+  code,
+}: {
+  title: string;
+  hint: string;
+  code: string;
+}) {
+  return (
+    <div className="rounded-xl border border-sky-200 bg-sky-50/70 p-4">
+      <p className="font-semibold text-sky-950">{title}</p>
+      <p className="mt-1 text-xs text-sky-800/70">{hint}</p>
+      <p className="mt-3 font-mono text-lg font-bold tracking-wide text-sky-900">
+        {code}
+      </p>
     </div>
   );
 }

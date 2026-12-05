@@ -2,13 +2,14 @@ import Link from "next/link";
 import { SiteHeader } from "@/components/site-header";
 import { Badge } from "@/components/ui/badge";
 import { getSessionUser } from "@/lib/auth";
-import { readDb } from "@/lib/db";
+import { getUserEvent, readDb } from "@/lib/db";
 import { buildLeaderboard } from "@/lib/scoring";
 
 export default async function LeaderboardPage() {
   const user = await getSessionUser();
   const db = await readDb();
-  const rows = buildLeaderboard(db);
+  const event = user ? getUserEvent(db, user) : db.events[0];
+  const rows = event ? buildLeaderboard(db, event.id) : [];
 
   return (
     <div className="min-h-screen">
@@ -19,11 +20,25 @@ export default async function LeaderboardPage() {
             Leaderboard
           </h1>
           <p className="mt-2 max-w-2xl text-sky-900/70">
-            Peer votes contribute {db.event.peerVotePoints} point each (top{" "}
-            {db.event.peerVoteLimit} picks). Judge scores are normalized to 0–100
-            from the weighted rubric, then added for a combined ranking. Vetoed
-            projects drop to the bottom.
+            {event ? (
+              <>
+                {event.name}: voting-track peer votes contribute{" "}
+                {event.peerVotePoints} point each (top {event.peerVoteLimit}).
+                Presenters do not vote. Judge scores are normalized 0–100 and
+                added for a combined ranking.
+              </>
+            ) : (
+              "No event yet."
+            )}
           </p>
+          {user?.role === "admin" && event && (
+            <a
+              href={`/api/export/leaderboard?eventId=${event.id}`}
+              className="mt-3 inline-flex rounded-full border border-sky-300 bg-white px-4 py-2 text-sm font-semibold text-sky-800 hover:bg-sky-50"
+            >
+              Export CSV
+            </a>
+          )}
         </div>
 
         <div className="bhx-panel overflow-hidden">
@@ -56,7 +71,9 @@ export default async function LeaderboardPage() {
                       >
                         {row.project.name}
                       </Link>
-                      <p className="text-xs text-sky-800/60">{row.project.tagline}</p>
+                      <p className="text-xs text-sky-800/60">
+                        {row.project.tagline}
+                      </p>
                     </td>
                     <td className="px-4 py-3">
                       {row.peerPoints}

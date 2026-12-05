@@ -16,6 +16,7 @@ export async function getSessionUser(): Promise<SessionUser | null> {
     name: user.name,
     email: user.email,
     role: user.role,
+    eventId: user.eventId,
     projectId: user.projectId,
   };
 }
@@ -32,4 +33,18 @@ export async function requireRole(
   const user = await requireSession();
   if (!roles.includes(user.role)) throw new Error("FORBIDDEN");
   return user;
+}
+
+export async function setSessionCookie(userId: string) {
+  const jar = await cookies();
+  jar.set(SESSION_COOKIE, userId, {
+    httpOnly: true,
+    sameSite: "lax",
+    path: "/",
+  });
+}
+
+export async function clearSessionCookie() {
+  const jar = await cookies();
+  jar.delete(SESSION_COOKIE);
 }

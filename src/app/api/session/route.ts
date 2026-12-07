@@ -16,6 +16,13 @@ export async function GET() {
   const db = await readDb();
   const event = user ? getUserEvent(db, user) : db.events[0];
   const demo = isDemoEnabled();
+  const project = user
+    ? (user.projectId
+        ? db.projects.find((p) => p.id === user.projectId)
+        : undefined) ??
+      db.projects.find((p) => p.memberIds.includes(user.id)) ??
+      null
+    : null;
   return NextResponse.json({
     user,
     backend: usingSupabase() ? "supabase" : "local",
@@ -27,6 +34,13 @@ export async function GET() {
       slug: e.slug,
       phase: e.phase,
     })),
+    project: project
+      ? {
+          id: project.id,
+          name: project.name,
+          boothNumber: project.boothNumber ?? null,
+        }
+      : null,
     checklist: event ? buildOrganizerChecklist(db, event.id) : null,
     demoUsers: demo
       ? db.users.map((u) => ({

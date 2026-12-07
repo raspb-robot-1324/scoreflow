@@ -92,20 +92,21 @@ export default function GalleryPage() {
                 >
                   <Link href={`/projects/${project.id}`} className="block">
                     <div
-                      className="aspect-[16/10] bg-cover bg-center"
+                      className="relative aspect-[16/10] bg-cover bg-center"
                       style={{
                         backgroundImage: `linear-gradient(180deg, rgba(3,105,161,0.05), rgba(3,105,161,0.35)), url(${cover})`,
                       }}
-                    />
+                    >
+                      {project.boothNumber ? (
+                        <Badge className="absolute left-3 top-3 bg-sky-700 text-white shadow">
+                          {t("gallery.booth")} {project.boothNumber}
+                        </Badge>
+                      ) : null}
+                    </div>
                   </Link>
                   <div className="space-y-3 p-4">
                     <div className="flex items-start justify-between gap-3">
                       <div>
-                        {project.boothNumber ? (
-                          <Badge className="mb-1 bg-sky-700 text-white">
-                            {t("gallery.booth")} {project.boothNumber}
-                          </Badge>
-                        ) : null}
                         <h2 className="font-display text-lg font-semibold text-sky-950">
                           <Link href={`/projects/${project.id}`}>
                             {project.name}

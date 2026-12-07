@@ -30,9 +30,6 @@ export function ProjectMedia({
   return (
     <div className="mt-5 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
       <div className="min-w-0 flex-1 space-y-3">
-        {boothNumber ? (
-          <Badge className="bg-sky-700 text-white">Booth {boothNumber}</Badge>
-        ) : null}
         {images.length > 0 ? (
           <div className="grid gap-2 sm:grid-cols-2">
             {images.slice(0, 4).map((src) => (

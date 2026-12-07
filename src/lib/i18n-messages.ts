@@ -107,7 +107,10 @@ export const messages = {
     "leaderboard.hiddenTitle": "Leaderboard hidden",
     "leaderboard.hiddenBlurb":
       "Peer voters can't view rankings while voting is underway — that keeps ballots independent. Cast your top-3 on the vote page instead.",
+    "leaderboard.hiddenBlurbParticipant":
+      "Presenting teams can't view the leaderboard — rankings stay with organizers and judges. Head back to your project instead.",
     "leaderboard.goVote": "Go to peer vote",
+    "leaderboard.goProjects": "Back to projects",
     "leaderboard.export": "Export CSV",
     "leaderboard.project": "Project",
     "leaderboard.peer": "Peer pts",
@@ -117,13 +120,16 @@ export const messages = {
     "leaderboard.flags": "Flags",
     "leaderboard.noEvent": "No event yet.",
     "leaderboard.blurb":
-      "Voting-track peer votes and judge scores combine into a ranking. Peer voters cannot view this page.",
+      "Voting-track peer votes and judge scores combine into a ranking. Presenters and peer voters cannot view this page.",
 
     "gallery.title": "Project gallery",
     "gallery.subtitle":
       "Browse every BrébeufHx submission. Scan a booth QR to jump straight to a team.",
     "gallery.empty": "No projects yet — check back once submissions open.",
     "gallery.booth": "Booth",
+    "booth.label": "Your assigned booth",
+    "booth.banner": "Booth {booth}",
+    "booth.viewProject": "View project",
 
     "submit.title": "Submit your project",
     "submit.blurb":
@@ -264,7 +270,10 @@ export const messages = {
     "leaderboard.hiddenTitle": "Classement masqué",
     "leaderboard.hiddenBlurb":
       "Les voteurs ne voient pas le classement pendant le vote — pour garder les bulletins indépendants. Votez sur la page Votes pairs.",
+    "leaderboard.hiddenBlurbParticipant":
+      "Les équipes présentatrices ne voient pas le classement — il reste réservé aux organisateurs et juges. Retournez à votre projet.",
     "leaderboard.goVote": "Aller voter",
+    "leaderboard.goProjects": "Retour aux projets",
     "leaderboard.export": "Exporter CSV",
     "leaderboard.project": "Projet",
     "leaderboard.peer": "Pts pairs",
@@ -274,13 +283,16 @@ export const messages = {
     "leaderboard.flags": "Signalements",
     "leaderboard.noEvent": "Aucun événement pour l'instant.",
     "leaderboard.blurb":
-      "Les votes pairs et les notes des juges forment le classement. Les voteurs ne voient pas cette page.",
+      "Les votes pairs et les notes des juges forment le classement. Les présentateurs et voteurs ne voient pas cette page.",
 
     "gallery.title": "Galerie des projets",
     "gallery.subtitle":
       "Parcourez les soumissions BrébeufHx. Scannez le QR du kiosque pour ouvrir une équipe.",
     "gallery.empty": "Aucun projet pour l'instant — revenez quand les soumissions ouvrent.",
     "gallery.booth": "Kiosque",
+    "booth.label": "Votre kiosque assigné",
+    "booth.banner": "Kiosque {booth}",
+    "booth.viewProject": "Voir le projet",
 
     "submit.title": "Soumettre votre projet",
     "submit.blurb":

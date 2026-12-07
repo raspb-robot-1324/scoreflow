@@ -83,10 +83,23 @@ export default function AdminPage() {
     setLeaderboard(data.leaderboard ?? []);
     setChecklist(data.checklist);
     setRubric(data.event?.rubric ?? []);
-    setJudgeId(
-      data.users?.find((u: User) => u.role === "judge")?.id || "",
+    const projectList: Project[] = data.projects ?? [];
+    const nextProjectId =
+      projectId && projectList.some((p) => p.id === projectId)
+        ? projectId
+        : projectList[0]?.id || "";
+    const judgesList = (data.users ?? []).filter(
+      (u: User) => u.role === "judge" || u.role === "admin",
     );
-    setProjectId(data.projects?.[0]?.id || "");
+    setJudgeId(
+      judgeId && judgesList.some((u) => u.id === judgeId)
+        ? judgeId
+        : judgesList[0]?.id || "",
+    );
+    setProjectId(nextProjectId);
+    setBoothNumber(
+      projectList.find((p) => p.id === nextProjectId)?.boothNumber || "",
+    );
     setLoading(false);
   }
 
@@ -543,53 +556,129 @@ export default function AdminPage() {
 
             <section className="bhx-panel p-5 md:p-6">
               <h2 className="font-display text-xl font-semibold text-sky-950">
-                Booth numbers
+                Assign booths
               </h2>
               <p className="mt-1 text-sm text-sky-800/70">
-                Assign floor booths so floor visitors can scan QR codes on the public gallery.
+                Organizers assign a floor booth to each team. Teams cannot set their
+                own booth. Assigned booths show on the project page and public gallery.
               </p>
-              <div className="mt-4 flex flex-wrap items-end gap-3">
+              <div className="mt-4 grid gap-3 md:grid-cols-3">
                 <div>
-                  <Label>Booth for selected project</Label>
+                  <Label>Project</Label>
+                  <select
+                    className="mt-1 w-full rounded-lg border border-sky-200 bg-white px-3 py-2 text-sm"
+                    value={projectId}
+                    onChange={(e) => {
+                      const id = e.target.value;
+                      setProjectId(id);
+                      const selected = projects.find((p) => p.id === id);
+                      setBoothNumber(selected?.boothNumber || "");
+                    }}
+                  >
+                    {projects.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                        {p.boothNumber ? ` · Booth ${p.boothNumber}` : ""}
+                      </option>
+                    ))}
+                  </select>
+                  {projects.find((p) => p.id === projectId)?.boothNumber ? (
+                    <p className="mt-2 text-sm font-medium text-sky-900">
+                      Currently assigned:{" "}
+                      <Badge className="bg-sky-700 text-white">
+                        Booth{" "}
+                        {projects.find((p) => p.id === projectId)?.boothNumber}
+                      </Badge>
+                    </p>
+                  ) : (
+                    <p className="mt-2 text-sm text-sky-800/60">
+                      No booth assigned yet.
+                    </p>
+                  )}
+                </div>
+                <div>
+                  <Label>Booth number</Label>
                   <Input
-                    className="mt-1 w-32"
+                    className="mt-1"
                     value={boothNumber}
                     onChange={(e) => setBoothNumber(e.target.value)}
                     placeholder="A12"
                   />
                 </div>
-                <Button
-                  className="bg-sky-700 text-white hover:bg-sky-800"
-                  onClick={() =>
-                    adminAction({
-                      action: "setBooth",
-                      projectId,
-                      boothNumber,
-                    })
-                      .then(() => setMessage(`Booth saved for selected project.`))
-                      .catch((e) => setError(e.message))
-                  }
-                >
-                  Save booth
-                </Button>
+                <div className="flex items-end gap-2">
+                  <Button
+                    className="bg-sky-700 text-white hover:bg-sky-800"
+                    onClick={() =>
+                      adminAction({
+                        action: "setBooth",
+                        projectId,
+                        boothNumber,
+                      })
+                        .then(() =>
+                          setMessage(
+                            boothNumber.trim()
+                              ? `Assigned booth ${boothNumber.trim()} to the selected project.`
+                              : "Cleared booth for the selected project.",
+                          ),
+                        )
+                        .catch((e) => setError(e.message))
+                    }
+                  >
+                    Assign booth
+                  </Button>
+                  <Button
+                    variant="outline"
+                    onClick={() =>
+                      adminAction({
+                        action: "setBooth",
+                        projectId,
+                        boothNumber: "",
+                      })
+                        .then(() => {
+                          setBoothNumber("");
+                          setMessage("Cleared booth for the selected project.");
+                        })
+                        .catch((e) => setError(e.message))
+                    }
+                  >
+                    Clear
+                  </Button>
+                </div>
               </div>
-              <ul className="mt-4 grid gap-2 text-sm text-sky-900/75 sm:grid-cols-2">
-                {projects.map((p) => (
-                  <li key={p.id}>
-                    <button
-                      type="button"
-                      className="text-left hover:text-sky-700"
-                      onClick={() => {
-                        setProjectId(p.id);
-                        setBoothNumber(p.boothNumber || "");
-                      }}
-                    >
-                      <span className="font-medium">{p.name}</span>
-                      {" · "}
-                      {p.boothNumber ? `Booth ${p.boothNumber}` : "No booth"}
-                    </button>
-                  </li>
-                ))}
+              <ul className="mt-4 grid gap-2 sm:grid-cols-2">
+                {[...projects]
+                  .sort((a, b) =>
+                    (a.boothNumber || "ZZZ").localeCompare(
+                      b.boothNumber || "ZZZ",
+                      undefined,
+                      { numeric: true },
+                    ),
+                  )
+                  .map((p) => (
+                    <li key={p.id}>
+                      <button
+                        type="button"
+                        className="flex w-full items-center justify-between gap-3 rounded-lg border border-sky-100 bg-sky-50/50 px-3 py-2 text-left text-sm hover:border-sky-300 hover:bg-sky-50"
+                        onClick={() => {
+                          setProjectId(p.id);
+                          setBoothNumber(p.boothNumber || "");
+                        }}
+                      >
+                        <span className="min-w-0 truncate font-medium text-sky-950">
+                          {p.name}
+                        </span>
+                        {p.boothNumber ? (
+                          <Badge className="shrink-0 bg-sky-700 text-white">
+                            Booth {p.boothNumber}
+                          </Badge>
+                        ) : (
+                          <span className="shrink-0 text-sky-800/50">
+                            Unassigned
+                          </span>
+                        )}
+                      </button>
+                    </li>
+                  ))}
               </ul>
             </section>
 

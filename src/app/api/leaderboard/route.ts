@@ -3,14 +3,14 @@ import { getSessionUser } from "@/lib/auth";
 import { getUserEvent, readDb } from "@/lib/db";
 import { buildLeaderboard } from "@/lib/scoring";
 import { sanitizeProjectForViewer } from "@/lib/sanitize-project";
-import { canSeeModeration } from "@/lib/visibility";
+import { canSeeModeration, canViewLeaderboard } from "@/lib/visibility";
 
 export async function GET(request: Request) {
   const db = await readDb();
   const user = await getSessionUser();
-  if (user?.role === "voter") {
+  if (!canViewLeaderboard(user)) {
     return NextResponse.json(
-      { error: "Voters cannot view the leaderboard." },
+      { error: "Participants and voters cannot view the leaderboard." },
       { status: 403 },
     );
   }

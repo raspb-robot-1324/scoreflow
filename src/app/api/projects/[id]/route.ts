@@ -94,8 +94,8 @@ export async function PATCH(
     imageUrl: raw.imageUrl !== undefined ? body.imageUrl : project.imageUrl,
     imageUrls:
       raw.imageUrls !== undefined ? body.imageUrls : (project.imageUrls ?? []),
-    boothNumber:
-      raw.boothNumber !== undefined ? body.boothNumber : project.boothNumber,
+    // Booth numbers are organizer-assigned only (admin setBooth).
+    boothNumber: project.boothNumber,
     memberNames:
       raw.memberNames !== undefined ? body.memberNames : project.memberNames,
     memberIds: project.memberIds,

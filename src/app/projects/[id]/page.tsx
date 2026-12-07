@@ -90,9 +90,16 @@ export default async function ProjectPage({
         <div className="bhx-panel mt-4 p-6 md:p-8">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h1 className="font-display text-3xl font-bold text-sky-950">
-                {project.name}
-              </h1>
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="font-display text-3xl font-bold text-sky-950">
+                  {project.name}
+                </h1>
+                {project.boothNumber ? (
+                  <Badge className="bg-sky-700 text-white">
+                    Booth {project.boothNumber}
+                  </Badge>
+                ) : null}
+              </div>
               <p className="mt-1 text-sky-800/75">{project.tagline}</p>
             </div>
             {showModeration ? (

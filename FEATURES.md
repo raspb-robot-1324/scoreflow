@@ -5,7 +5,7 @@ Adapted from Hack Club [Podium](https://github.com/hackclub/podium) for Brébeuf
 ## Roles (tracks are separate)
 
 - **Organizer (admin)** — create events, share codes, phases, rubric, assignments, booths, veto, AI flags, CSV export
-- **Participant (presenter)** — join with presenter code, submit/join team write-up, **cannot peer-vote**
+- **Participant (presenter)** — join with presenter code, submit/join team write-up, **cannot peer-vote**, **cannot view leaderboard**
 - **Voter** — join with voter code from an **unrelated track**, cast top-3 peer votes (1 pt each), **does not present**
 - **Judge** — join with judge invite code, score assigned presenting teams with progress tracking
 - **Unassigned** — account created but not yet in a track
@@ -28,13 +28,14 @@ Adapted from Hack Club [Podium](https://github.com/hackclub/podium) for Brébeuf
   - **closed** — organizers only
 - Multi-event support with active event switch
 - Organizer setup checklist
-- Booth number assignment per project
+- Organizers assign booth numbers to projects (teams cannot self-assign)
+- Presenters see a sticky top booth banner during the voting phase
 
 ## On-platform submissions
 
 - Title, tagline, about, inspiration, how we built it, challenges, accomplishments, what’s next
 - Tags, built-with, members, GitHub, optional website/video/image
-- Booth number + multi-image gallery uploads (Supabase Storage)
+- Multi-image gallery uploads (Supabase Storage); booth shown when organizer-assigned
 - Presenters only
 
 ## Ship checks
@@ -48,7 +49,7 @@ Adapted from Hack Club [Podium](https://github.com/hackclub/podium) for Brébeuf
 - Presenters blocked from peer voting in API + UI
 - Judges score with weighted rubric on assigned projects
 - Judge progress bar + “next unscored” shortcut
-- Leaderboard combines peer points + judge average
+- Leaderboard combines peer points + judge average (organizers/judges; presenters + voters blocked)
 - CSV export for organizers
 
 ## Public gallery & QR

@@ -119,6 +119,11 @@ export default async function DashboardPage() {
               >
                 <div className="flex items-start justify-between gap-3">
                   <div>
+                    {project.boothNumber ? (
+                      <Badge className="mb-1.5 bg-sky-700 text-white">
+                        {t("gallery.booth")} {project.boothNumber}
+                      </Badge>
+                    ) : null}
                     <h2 className="font-display text-xl font-semibold text-sky-950">
                       {project.name}
                     </h2>

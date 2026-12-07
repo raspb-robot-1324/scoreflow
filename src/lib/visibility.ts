@@ -6,3 +6,11 @@ export function canSeeModeration(
 ): boolean {
   return user?.role === "admin" || user?.role === "judge";
 }
+
+/** Presenters and peer voters cannot view rankings. */
+export function canViewLeaderboard(
+  user: SessionUser | { role: Role } | null | undefined,
+): boolean {
+  const role = user?.role;
+  return role !== "participant" && role !== "voter";
+}

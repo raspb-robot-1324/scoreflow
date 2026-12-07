@@ -11,7 +11,7 @@ import {
   phaseLockMessage,
 } from "@/lib/phase-access";
 import { buildLeaderboard } from "@/lib/scoring";
-import { canSeeModeration } from "@/lib/visibility";
+import { canSeeModeration, canViewLeaderboard } from "@/lib/visibility";
 
 export default async function LeaderboardPage() {
   const user = await getSessionUser();
@@ -42,7 +42,8 @@ export default async function LeaderboardPage() {
     );
   }
 
-  if (user?.role === "voter") {
+  if (!canViewLeaderboard(user)) {
+    const isParticipant = user?.role === "participant";
     return (
       <div className="min-h-screen">
         <SiteHeader user={user} />
@@ -51,12 +52,18 @@ export default async function LeaderboardPage() {
             <h1 className="font-display text-3xl font-bold text-sky-950">
               {t("leaderboard.hiddenTitle")}
             </h1>
-            <p className="mt-3 text-sky-900/70">{t("leaderboard.hiddenBlurb")}</p>
+            <p className="mt-3 text-sky-900/70">
+              {isParticipant
+                ? t("leaderboard.hiddenBlurbParticipant")
+                : t("leaderboard.hiddenBlurb")}
+            </p>
             <Link
-              href="/vote"
+              href={isParticipant ? "/dashboard" : "/vote"}
               className="mt-6 inline-flex rounded-full bg-sky-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-sky-800"
             >
-              {t("leaderboard.goVote")}
+              {isParticipant
+                ? t("leaderboard.goProjects")
+                : t("leaderboard.goVote")}
             </Link>
           </div>
         </main>

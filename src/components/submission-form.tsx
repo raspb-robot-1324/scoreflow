@@ -24,7 +24,6 @@ type FormState = {
   videoUrl: string;
   imageUrl: string;
   imageUrls: string;
-  boothNumber: string;
   memberNames: string;
 };
 
@@ -45,7 +44,6 @@ function fromProject(project?: Project | null): FormState {
     videoUrl: project?.videoUrl ?? "",
     imageUrl: project?.imageUrl ?? "",
     imageUrls: (project?.imageUrls ?? []).join(", "),
-    boothNumber: project?.boothNumber ?? "",
     memberNames: (project?.memberNames ?? []).join(", "),
   };
 }
@@ -118,7 +116,6 @@ export function SubmissionForm({
       videoUrl: form.videoUrl || null,
       imageUrl: form.imageUrl || null,
       imageUrls: form.imageUrls,
-      boothNumber: form.boothNumber || null,
       memberNames: form.memberNames,
       revalidate: true,
     };
@@ -257,14 +254,6 @@ export function SubmissionForm({
             value={form.videoUrl}
             onChange={(e) => update("videoUrl", e.target.value)}
             placeholder="YouTube / Vimeo link"
-          />
-        </Field>
-        <Field label="Booth number" htmlFor="boothNumber">
-          <Input
-            id="boothNumber"
-            value={form.boothNumber}
-            onChange={(e) => update("boothNumber", e.target.value)}
-            placeholder="A12"
           />
         </Field>
         <Field label="Cover image URL (optional)" htmlFor="imageUrl">

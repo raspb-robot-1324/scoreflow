@@ -44,7 +44,7 @@ export const messages = {
     "join.signedInAs": "Signed in as",
     "join.blurb": "Enter the organizer code for your track:",
     "join.presenter": "Presenter code — you build & submit a project (no peer voting)",
-    "join.voter": "Voter code — unrelated track; you cast top-3 votes only",
+    "join.voter": "Voter code — independent track; vote for the Public's Choice prize",
     "join.judge": "Judge code — designated rubric scoring",
     "join.organizer": "Organizer code — co-admins (private)",
     "join.code": "Event track code",
@@ -70,7 +70,7 @@ export const messages = {
 
     "vote.title": "Voting track — top {limit}",
     "vote.blurb":
-      "You are on the unrelated voting track. Presenters cannot vote. Pick your top {limit} presenting projects — each is worth {points} point.",
+      "You are on the independent voting track for the Public's Choice prize. Presenters cannot vote. Pick your top {limit} presenting projects — each is worth {points} point.",
     "vote.submit": "Submit top {limit}",
     "vote.saving": "Saving…",
     "vote.selected": "Selected {count}/{limit}",
@@ -87,7 +87,7 @@ export const messages = {
 
     "judge.title": "Judge scoring",
     "judge.blurb":
-      "Score only the projects assigned to you using the organizer rubric. Peer votes are separate and always count for 1 point each.",
+      "Score only the projects assigned to you using the organizer rubric. Independent voter ballots are counted separately for the Public's Choice prize.",
     "judge.progress": "Judging progress",
     "judge.done": "scored",
     "judge.remaining": "remaining",
@@ -120,7 +120,14 @@ export const messages = {
     "leaderboard.flags": "Flags",
     "leaderboard.noEvent": "No event yet.",
     "leaderboard.blurb":
-      "Voting-track peer votes and judge scores combine into a ranking. Presenters and peer voters cannot view this page.",
+      "Judge rubric scores and Public's Choice (independent voters) are ranked separately for their own prizes. Presenters and voters cannot view this page.",
+    "leaderboard.judgesTitle": "Judges' leaderboard",
+    "leaderboard.judgesBlurb":
+      "Ranked exclusively by designated judge rubric scores.",
+    "leaderboard.publicChoiceTitle": "Public's Choice",
+    "leaderboard.publicChoiceBlurb":
+      "Separate prize determined exclusively by independent voters.",
+    "leaderboard.votes": "Votes",
 
     "gallery.title": "Project gallery",
     "gallery.subtitle":
@@ -207,7 +214,7 @@ export const messages = {
     "join.signedInAs": "Connecté en tant que",
     "join.blurb": "Entrez le code de l'organisateur pour votre piste :",
     "join.presenter": "Code présentateur — vous créez et soumettez un projet (pas de vote)",
-    "join.voter": "Code voteur — piste séparée; top-3 de votes seulement",
+    "join.voter": "Code voteur — piste indépendante; vote pour le prix Choix du public",
     "join.judge": "Code juge — notation avec la grille",
     "join.organizer": "Code organisateur — co-admins (privé)",
     "join.code": "Code de piste",
@@ -233,7 +240,7 @@ export const messages = {
 
     "vote.title": "Piste de vote — top {limit}",
     "vote.blurb":
-      "Vous êtes sur la piste de vote séparée. Les présentateurs ne votent pas. Choisissez votre top {limit} — chaque choix vaut {points} point.",
+      "Vous êtes sur la piste de vote indépendante pour le prix Choix du public. Les présentateurs ne votent pas. Choisissez votre top {limit} — chaque choix vaut {points} point.",
     "vote.submit": "Soumettre le top {limit}",
     "vote.saving": "Enregistrement…",
     "vote.selected": "Sélectionnés {count}/{limit}",
@@ -250,7 +257,7 @@ export const messages = {
 
     "judge.title": "Notation des juges",
     "judge.blurb":
-      "Notez uniquement les projets qui vous sont assignés avec la grille. Les votes pairs sont séparés (1 point chacun).",
+      "Notez uniquement les projets qui vous sont assignés avec la grille. Les votes indépendants comptent séparément pour le prix Choix du public.",
     "judge.progress": "Progression",
     "judge.done": "notés",
     "judge.remaining": "restants",
@@ -283,7 +290,14 @@ export const messages = {
     "leaderboard.flags": "Signalements",
     "leaderboard.noEvent": "Aucun événement pour l'instant.",
     "leaderboard.blurb":
-      "Les votes pairs et les notes des juges forment le classement. Les présentateurs et voteurs ne voient pas cette page.",
+      "Les notes des juges et le Choix du public (voteurs indépendants) sont classés séparément pour leurs prix respectifs. Les présentateurs et voteurs ne voient pas cette page.",
+    "leaderboard.judgesTitle": "Classement des juges",
+    "leaderboard.judgesBlurb":
+      "Classé uniquement selon les notes de la grille des juges.",
+    "leaderboard.publicChoiceTitle": "Choix du public",
+    "leaderboard.publicChoiceBlurb":
+      "Prix distinct déterminé exclusivement par les voteurs indépendants.",
+    "leaderboard.votes": "Votes",
 
     "gallery.title": "Galerie des projets",
     "gallery.subtitle":

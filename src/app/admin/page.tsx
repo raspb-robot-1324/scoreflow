@@ -88,7 +88,7 @@ export default function AdminPage() {
       projectId && projectList.some((p) => p.id === projectId)
         ? projectId
         : projectList[0]?.id || "";
-    const judgesList = (data.users ?? []).filter(
+    const judgesList: User[] = (data.users ?? []).filter(
       (u: User) => u.role === "judge" || u.role === "admin",
     );
     setJudgeId(
@@ -800,9 +800,8 @@ export default function AdminPage() {
                       <th className="py-2">Project</th>
                       <th>Checks</th>
                       <th>Flags</th>
-                      <th>Peer</th>
-                      <th>Judge</th>
-                      <th>Total</th>
+                      <th>Judge avg</th>
+                      <th>Public&apos;s Choice</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -833,10 +832,14 @@ export default function AdminPage() {
                             )}
                           </div>
                         </td>
-                        <td>{row.peerPoints}</td>
-                        <td>{row.judgeScore.toFixed(1)}</td>
                         <td className="font-semibold">
-                          {row.totalScore.toFixed(1)}
+                          {row.judgeScore.toFixed(1)}
+                        </td>
+                        <td>
+                          {row.peerPoints}{" "}
+                          <span className="text-xs text-sky-800/60">
+                            ({row.peerVotes})
+                          </span>
                         </td>
                       </tr>
                     ))}

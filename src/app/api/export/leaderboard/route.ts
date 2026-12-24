@@ -1,6 +1,9 @@
 import { getSessionUser } from "@/lib/auth";
 import { getUserEvent, readDb } from "@/lib/db";
-import { buildLeaderboard } from "@/lib/scoring";
+import {
+  buildLeaderboard,
+  buildPublicChoiceLeaderboard,
+} from "@/lib/scoring";
 
 export async function GET(request: Request) {
   const user = await getSessionUser();
@@ -19,16 +22,25 @@ export async function GET(request: Request) {
   }
 
   const rows = buildLeaderboard(db, eventId);
+  const publicChoiceRows = buildPublicChoiceLeaderboard(db, eventId);
+  const publicChoiceRankById = new Map<string, string>();
+  publicChoiceRows.forEach((row, index) => {
+    publicChoiceRankById.set(
+      row.project.id,
+      row.disqualified ? "" : String(index + 1),
+    );
+  });
+
   const header = [
-    "rank",
+    "judge_rank",
+    "public_choice_rank",
     "project",
     "tagline",
-    "peer_points",
-    "peer_votes",
     "judge_avg",
     "judges_completed",
     "judges_assigned",
-    "total",
+    "public_choice_points",
+    "public_choice_votes",
     "vetoed",
     "ai_flagged",
     "github",
@@ -37,17 +49,18 @@ export async function GET(request: Request) {
 
   const lines = [header.join(",")];
   rows.forEach((row, index) => {
-    const rank = row.disqualified ? "" : String(index + 1);
+    const judgeRank = row.disqualified ? "" : String(index + 1);
+    const publicChoiceRank = publicChoiceRankById.get(row.project.id) ?? "";
     const cells = [
-      rank,
+      judgeRank,
+      publicChoiceRank,
       csv(row.project.name),
       csv(row.project.tagline),
-      row.peerPoints,
-      row.peerVotes,
       row.judgeScore.toFixed(2),
       row.judgesCompleted,
       row.judgesAssigned,
-      row.totalScore.toFixed(2),
+      row.peerPoints,
+      row.peerVotes,
       row.project.vetoed ? "yes" : "no",
       row.project.aiFlagged ? "yes" : "no",
       csv(row.project.githubUrl),

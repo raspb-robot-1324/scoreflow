@@ -10,7 +10,10 @@ import {
   isAdminRole,
   phaseLockMessage,
 } from "@/lib/phase-access";
-import { buildLeaderboard } from "@/lib/scoring";
+import {
+  buildLeaderboard,
+  buildPublicChoiceLeaderboard,
+} from "@/lib/scoring";
 import { canSeeModeration, canViewLeaderboard } from "@/lib/visibility";
 
 export default async function LeaderboardPage() {
@@ -71,8 +74,14 @@ export default async function LeaderboardPage() {
     );
   }
 
-  const rows = event
+  const judgeRows = event
     ? buildLeaderboard(db, event.id).filter(
+        (row) => showModeration || !row.disqualified,
+      )
+    : [];
+
+  const publicChoiceRows = event
+    ? buildPublicChoiceLeaderboard(db, event.id).filter(
         (row) => showModeration || !row.disqualified,
       )
     : [];
@@ -98,78 +107,151 @@ export default async function LeaderboardPage() {
           )}
         </div>
 
-        <div className="bhx-panel overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[720px] text-left text-sm">
-              <thead className="bg-sky-800 text-sky-50">
-                <tr>
-                  <th className="px-4 py-3">#</th>
-                  <th className="px-4 py-3">{t("leaderboard.project")}</th>
-                  <th className="px-4 py-3">{t("leaderboard.peer")}</th>
-                  <th className="px-4 py-3">{t("leaderboard.judge")}</th>
-                  <th className="px-4 py-3">{t("leaderboard.judges")}</th>
-                  <th className="px-4 py-3">{t("leaderboard.total")}</th>
-                  {showModeration ? (
-                    <th className="px-4 py-3">{t("leaderboard.flags")}</th>
-                  ) : null}
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row, index) => (
-                  <tr
-                    key={row.project.id}
-                    className="border-t border-sky-100 bg-white/70 odd:bg-sky-50/40"
-                  >
-                    <td className="px-4 py-3 font-semibold text-sky-900">
-                      {row.disqualified ? "—" : index + 1}
-                    </td>
-                    <td className="px-4 py-3">
-                      <Link
-                        href={`/projects/${row.project.id}`}
-                        className="font-medium text-sky-950 hover:underline"
-                      >
-                        {row.project.name}
-                      </Link>
-                      <p className="text-xs text-sky-800/60">
-                        {row.project.tagline}
-                      </p>
-                    </td>
-                    <td className="px-4 py-3">
-                      {row.peerPoints}
-                      <span className="text-xs text-sky-700/50">
-                        {" "}
-                        ({row.peerVotes})
-                      </span>
-                    </td>
-                    <td className="px-4 py-3">{row.judgeScore.toFixed(1)}</td>
-                    <td className="px-4 py-3">
-                      {row.judgesCompleted}/{row.judgesAssigned || "—"}
-                    </td>
-                    <td className="px-4 py-3 font-semibold text-sky-900">
-                      {row.totalScore.toFixed(1)}
-                    </td>
+        <section className="mb-10">
+          <div className="mb-3">
+            <h2 className="font-display text-2xl font-bold text-sky-950">
+              {t("leaderboard.judgesTitle")}
+            </h2>
+            <p className="text-sm text-sky-900/70">
+              {t("leaderboard.judgesBlurb")}
+            </p>
+          </div>
+          <div className="bhx-panel overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[600px] text-left text-sm">
+                <thead className="bg-sky-800 text-sky-50">
+                  <tr>
+                    <th className="px-4 py-3">#</th>
+                    <th className="px-4 py-3">{t("leaderboard.project")}</th>
+                    <th className="px-4 py-3">{t("leaderboard.judge")}</th>
+                    <th className="px-4 py-3">{t("leaderboard.judges")}</th>
                     {showModeration ? (
-                      <td className="px-4 py-3">
-                        <div className="flex flex-wrap gap-1">
-                          {row.project.vetoed && (
-                            <Badge className="bg-rose-600 text-white">
-                              Veto
-                            </Badge>
-                          )}
-                          {row.project.aiFlagged && (
-                            <Badge className="bg-amber-500 text-white">
-                              AI
-                            </Badge>
-                          )}
-                        </div>
-                      </td>
+                      <th className="px-4 py-3">{t("leaderboard.flags")}</th>
                     ) : null}
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {judgeRows.map((row, index) => (
+                    <tr
+                      key={row.project.id}
+                      className="border-t border-sky-100 bg-white/70 odd:bg-sky-50/40"
+                    >
+                      <td className="px-4 py-3 font-semibold text-sky-900">
+                        {row.disqualified ? "—" : index + 1}
+                      </td>
+                      <td className="px-4 py-3">
+                        <Link
+                          href={`/projects/${row.project.id}`}
+                          className="font-medium text-sky-950 hover:underline"
+                        >
+                          {row.project.name}
+                        </Link>
+                        <p className="text-xs text-sky-800/60">
+                          {row.project.tagline}
+                        </p>
+                      </td>
+                      <td className="px-4 py-3 font-semibold text-sky-900">
+                        {row.judgeScore.toFixed(1)}
+                      </td>
+                      <td className="px-4 py-3">
+                        {row.judgesCompleted}/{row.judgesAssigned || "—"}
+                      </td>
+                      {showModeration ? (
+                        <td className="px-4 py-3">
+                          <div className="flex flex-wrap gap-1">
+                            {row.project.vetoed && (
+                              <Badge className="bg-rose-600 text-white">
+                                Veto
+                              </Badge>
+                            )}
+                            {row.project.aiFlagged && (
+                              <Badge className="bg-amber-500 text-white">
+                                AI
+                              </Badge>
+                            )}
+                          </div>
+                        </td>
+                      ) : null}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
-        </div>
+        </section>
+
+        <section>
+          <div className="mb-3">
+            <h2 className="font-display text-2xl font-bold text-sky-950">
+              {t("leaderboard.publicChoiceTitle")}
+            </h2>
+            <p className="text-sm text-sky-900/70">
+              {t("leaderboard.publicChoiceBlurb")}
+            </p>
+          </div>
+          <div className="bhx-panel overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[540px] text-left text-sm">
+                <thead className="bg-sky-800 text-sky-50">
+                  <tr>
+                    <th className="px-4 py-3">#</th>
+                    <th className="px-4 py-3">{t("leaderboard.project")}</th>
+                    <th className="px-4 py-3">{t("leaderboard.votes")}</th>
+                    {showModeration ? (
+                      <th className="px-4 py-3">{t("leaderboard.flags")}</th>
+                    ) : null}
+                  </tr>
+                </thead>
+                <tbody>
+                  {publicChoiceRows.map((row, index) => (
+                    <tr
+                      key={row.project.id}
+                      className="border-t border-sky-100 bg-white/70 odd:bg-sky-50/40"
+                    >
+                      <td className="px-4 py-3 font-semibold text-sky-900">
+                        {row.disqualified ? "—" : index + 1}
+                      </td>
+                      <td className="px-4 py-3">
+                        <Link
+                          href={`/projects/${row.project.id}`}
+                          className="font-medium text-sky-950 hover:underline"
+                        >
+                          {row.project.name}
+                        </Link>
+                        <p className="text-xs text-sky-800/60">
+                          {row.project.tagline}
+                        </p>
+                      </td>
+                      <td className="px-4 py-3 font-semibold text-sky-900">
+                        {row.peerPoints}
+                        <span className="font-normal text-xs text-sky-700/50">
+                          {" "}
+                          ({row.peerVotes})
+                        </span>
+                      </td>
+                      {showModeration ? (
+                        <td className="px-4 py-3">
+                          <div className="flex flex-wrap gap-1">
+                            {row.project.vetoed && (
+                              <Badge className="bg-rose-600 text-white">
+                                Veto
+                              </Badge>
+                            )}
+                            {row.project.aiFlagged && (
+                              <Badge className="bg-amber-500 text-white">
+                                AI
+                              </Badge>
+                            )}
+                          </div>
+                        </td>
+                      ) : null}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
       </main>
     </div>
   );

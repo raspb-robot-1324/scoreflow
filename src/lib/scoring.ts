@@ -75,7 +75,8 @@ export function buildLeaderboard(
     const assigned = db.assignments.filter((a) => a.projectId === project.id);
     const judge = averageJudgeScore(project.id, db.judgeScores, event.rubric);
 
-    const totalScore = project.vetoed ? 0 : peer.points + judge.average;
+    // Judges' ranking is independent from Public's Choice (independent voters).
+    const totalScore = project.vetoed ? 0 : judge.average;
 
     return {
       project,
@@ -92,9 +93,23 @@ export function buildLeaderboard(
 
   return entries.sort((a, b) => {
     if (a.disqualified !== b.disqualified) return a.disqualified ? 1 : -1;
-    if (b.totalScore !== a.totalScore) return b.totalScore - a.totalScore;
     if (b.judgeScore !== a.judgeScore) return b.judgeScore - a.judgeScore;
-    return b.peerPoints - a.peerPoints;
+    if (b.judgesCompleted !== a.judgesCompleted) {
+      return b.judgesCompleted - a.judgesCompleted;
+    }
+    return a.project.name.localeCompare(b.project.name);
+  });
+}
+
+export function buildPublicChoiceLeaderboard(
+  db: AppDatabase,
+  eventId: string,
+): LeaderboardEntry[] {
+  return buildLeaderboard(db, eventId).sort((a, b) => {
+    if (a.disqualified !== b.disqualified) return a.disqualified ? 1 : -1;
+    if (b.peerPoints !== a.peerPoints) return b.peerPoints - a.peerPoints;
+    if (b.peerVotes !== a.peerVotes) return b.peerVotes - a.peerVotes;
+    return a.project.name.localeCompare(b.project.name);
   });
 }
 

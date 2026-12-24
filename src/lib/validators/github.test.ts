@@ -3,6 +3,8 @@ import { isGitHubUrl, parseGitHubUrl } from "./github";
 import { isLikelyLocalhost } from "./website";
 import { validateSubmissionCompleteness } from "./submission";
 import {
+  buildLeaderboard,
+  buildPublicChoiceLeaderboard,
   computeJudgeScore,
   defaultRubric,
   emptyChecks,
@@ -173,5 +175,94 @@ describe("scoring", () => {
     expect(
       validatePeerBallot("voter", ["project-1", "project-2", "project-3"], db),
     ).toBeNull();
+  });
+
+  it("keeps judges' leaderboard and Public's Choice separate", () => {
+    const db = {
+      events: [
+        {
+          id: "event-1",
+          name: "t",
+          slug: "t",
+          description: "",
+          phase: "judging",
+          participantJoinCode: "HACK",
+          voterJoinCode: "VOTE",
+          judgeInviteCode: "JUDGE",
+          organizerJoinCode: "ORG",
+          peerVoteLimit: 3,
+          peerVotePoints: 1,
+          rubric: defaultRubric(),
+          ownerId: "admin",
+          createdAt: "",
+          updatedAt: "",
+        },
+      ],
+      users: [],
+      projects: [
+        bareProject({ id: "judge-fav", name: "Judge Fav" }),
+        bareProject({ id: "public-fav", name: "Public Fav" }),
+      ],
+      peerBallots: [
+        {
+          voterId: "v1",
+          eventId: "event-1",
+          projectIds: ["public-fav"],
+          submittedAt: "",
+        },
+        {
+          voterId: "v2",
+          eventId: "event-1",
+          projectIds: ["public-fav"],
+          submittedAt: "",
+        },
+        {
+          voterId: "v3",
+          eventId: "event-1",
+          projectIds: ["public-fav"],
+          submittedAt: "",
+        },
+      ],
+      assignments: [],
+      judgeScores: [
+        {
+          judgeId: "j1",
+          projectId: "judge-fav",
+          scores: {
+            impact: 9,
+            innovation: 9,
+            technical: 9,
+            design: 9,
+            presentation: 9,
+          },
+          submittedAt: "",
+        },
+        {
+          judgeId: "j1",
+          projectId: "public-fav",
+          scores: {
+            impact: 8.9,
+            innovation: 8.9,
+            technical: 8.9,
+            design: 8.9,
+            presentation: 8.9,
+          },
+          submittedAt: "",
+        },
+      ],
+    } satisfies AppDatabase;
+
+    const judgesBoard = buildLeaderboard(db, "event-1");
+    expect(judgesBoard[0].project.id).toBe("judge-fav");
+    expect(judgesBoard[0].totalScore).toBeCloseTo(90, 5);
+    expect(judgesBoard[1].project.id).toBe("public-fav");
+    // Peer votes must NOT be added to the judge score
+    expect(judgesBoard[1].totalScore).toBeCloseTo(89, 5);
+
+    const publicBoard = buildPublicChoiceLeaderboard(db, "event-1");
+    expect(publicBoard[0].project.id).toBe("public-fav");
+    expect(publicBoard[0].peerPoints).toBe(3);
+    expect(publicBoard[1].project.id).toBe("judge-fav");
+    expect(publicBoard[1].peerPoints).toBe(0);
   });
 });

@@ -64,3 +64,16 @@ export class AppError extends Error {
     this.details = details;
   }
 }
+
+/**
+ * Use this, never `instanceof`: pages and API routes load separate copies of
+ * this file, and the shared store may throw the other copy's AppError.
+ */
+export function isAppError(error: unknown): error is AppError {
+  return (
+    error instanceof Error &&
+    error.name === "AppError" &&
+    "code" in error &&
+    String(error.code) in ERROR_STATUS
+  );
+}

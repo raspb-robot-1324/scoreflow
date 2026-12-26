@@ -96,7 +96,7 @@ const signUp = async (name, code, i) => {
 
 async function rehearse() {
   const alex = new Person("Organizer");
-  await alex.do("POST", "/api/auth/register", { name: "Alex", email: "organizer@example.com", password: PASSWORD });
+  await alex.do("POST", "/api/auth/register", { name: "Alex", email: "rehearsal@example.com", password: PASSWORD });
   const { eventId } = (await alex.do("POST", "/api/admin", { action: "createEvent", name: "Rehearsal" })).json;
   await alex.do("POST", "/api/admin", { action: "switchEvent", eventId });
   const admin = (body) => alex.do("POST", "/api/admin", body);
@@ -306,7 +306,7 @@ const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "star
     BHX_STORE: "local",
     BHX_STORE_FILE: path.join(folder, "store.json"),
     SESSION_SECRET: "rehearsal",
-    ORGANIZER_EMAIL: "organizer@example.com",
+    ORGANIZER_EMAIL: "rehearsal@example.com",
     NEXT_PUBLIC_ENABLE_DEMO: "false",
   },
   stdio: ["ignore", "pipe", "pipe"],
@@ -316,7 +316,8 @@ for (const stream of [server.stdout, server.stderr]) stream.on("data", (chunk) =
 try {
   for (let tries = 0; ; tries += 1) {
     if (server.exitCode !== null || tries > 150) throw new Error(`The server didn't start.\n${log.join("")}`);
-    if (await fetch(`${BASE}/api/pulse`).then((r) => r.ok, () => false)) break;
+    // A page first, not the API: errors must stay readable whichever comes first.
+    if (await fetch(`${BASE}/projects`).then((r) => r.ok, () => false)) break;
     await new Promise((resolve) => setTimeout(resolve, 200));
   }
   started = Date.now();

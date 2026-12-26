@@ -14,7 +14,8 @@ npm run dev:local
 
 Opens on <http://localhost:4311> with nine made-up projects and a list of demo
 people on `/login`. It saves to `data/store.json` and can't reach the live
-database. Demo codes: `BHX-HACK` (presenter), `BHX-VOTE` (public), `BHX-JUDGE`,
+database. There is one email and password per role in
+[src/lib/seed.ts](./src/lib/seed.ts) (`TEST_LOGINS`). Demo codes: `BHX-HACK` (presenter), `BHX-VOTE` (public), `BHX-JUDGE`,
 `BHX-ORG`.
 
 `npm run dev` uses `.env.local`. **If the live Supabase keys are in there, you

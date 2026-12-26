@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { compareBooths, distributeJudges } from "./assign";
 import { makeOrganizerCode, makeTeamCode, slugify } from "./codes";
 import { missingItems } from "./completeness";
+import { AppError, isAppError } from "./errors";
 import { primaryEvent, publicEvent } from "./events";
 import {
   canBrowseProjects,
@@ -407,4 +408,11 @@ describe("the event the public sees", () => {
     expect(shown(at("real", "closed", 1, 4), at("practice", "closed", 2, 3))).toBe("real");
   });
   it("is nothing when there is none", () => expect(shown()).toBeUndefined());
+});
+
+it("recognizes its own errors, even from another copy of the code", () => {
+  const copy = Object.assign(new Error("TEAM_FULL"), { name: "AppError", code: "TEAM_FULL", status: 409 });
+  expect(isAppError(copy)).toBe(true);
+  expect(isAppError(new AppError("TEAM_FULL"))).toBe(true);
+  expect(isAppError(Object.assign(new Error("reset"), { code: "ECONNRESET" }))).toBe(false);
 });

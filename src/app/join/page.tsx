@@ -5,7 +5,7 @@ import { AccountForm } from "@/components/access/account-form";
 import { CodeForm } from "@/components/access/code-form";
 import { Desktop } from "@/components/shell/page";
 import { Window } from "@/components/ui/window";
-import { AppError } from "@/lib/errors";
+import { isAppError } from "@/lib/errors";
 import { getTranslator } from "@/lib/i18n/server";
 import type { MessageKey } from "@/lib/i18n/translate";
 import { limitAttempts } from "@/lib/rate-limit";
@@ -23,7 +23,7 @@ async function lookUp(code: string) {
     limitAttempts(`codes:${from || "unknown"}`, 600, 10 * 60_000);
     return { match: await previewCode(code), error: undefined };
   } catch (error) {
-    if (!(error instanceof AppError)) throw error;
+    if (!isAppError(error)) throw error;
     return { match: undefined, error: `error.${error.code}` as MessageKey };
   }
 }

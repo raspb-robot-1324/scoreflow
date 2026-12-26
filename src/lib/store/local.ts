@@ -2,7 +2,7 @@ import { randomUUID, scryptSync, timingSafeEqual } from "crypto";
 import { promises as fs } from "fs";
 import path from "path";
 import { AppError } from "../errors";
-import { createSeedData, type LocalData } from "../seed";
+import { createSeedData, type LocalData, TEST_LOGINS } from "../seed";
 import type { EventConfig, Project, User } from "../types";
 import type { Store } from "./types";
 
@@ -29,7 +29,13 @@ export function createLocalStore(
   options: { file?: string | null; seed?: () => LocalData } = {},
 ): Store & { reset(): Promise<void> } {
   const file = options.file === undefined ? DEFAULT_FILE : options.file;
-  const seed = options.seed ?? createSeedData;
+  const seed = () => {
+    const fresh = (options.seed ?? createSeedData)();
+    for (const { userId, password } of TEST_LOGINS) {
+      if (fresh.users.some((u) => u.id === userId)) fresh.passwords[userId] = hash(password);
+    }
+    return fresh;
+  };
 
   let data: LocalData | null = null;
   let queue: Promise<unknown> = Promise.resolve();

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import type { z } from "zod";
-import { AppError } from "./errors";
+import { AppError, isAppError } from "./errors";
 
 /** Best guess at who is calling, for rate limits only. */
 export function clientAddress(request: Request): string {
@@ -37,7 +37,7 @@ export function route<Args extends unknown[]>(
       return NextResponse.json(result ?? { ok: true });
     } catch (error) {
       const known =
-        error instanceof AppError ? error : new AppError("UNEXPECTED");
+        isAppError(error) ? error : new AppError("UNEXPECTED");
       if (known.status >= 500) {
         const { pathname } = new URL(request.url);
         console.error(`[api] ${request.method} ${pathname}`, error);

@@ -18,11 +18,22 @@ export interface LocalData {
   peerBallots: EventSnapshot["peerBallots"];
   assignments: EventSnapshot["assignments"];
   judgeScores: EventSnapshot["judgeScores"];
-  /** User id to salted hash. Seeded people have none: use the persona switcher. */
+  /** User id to salted hash. */
   passwords: Record<string, string>;
 }
 
 const EVENT_ID = "event-brebeufhx-10";
+
+/**
+ * One login per role, to try the real login page. They exist only in the local
+ * test data (npm run dev:local) and do nothing on the live site.
+ */
+export const TEST_LOGINS = [
+  { userId: "alex", role: "organizer", email: "organizer@example.com", password: "local-organizer" },
+  { userId: "camille", role: "judge", email: "judge@example.com", password: "local-judge" },
+  { userId: "riley", role: "public", email: "voter@example.com", password: "local-voter" },
+  { userId: "team1-1", role: "presenter", email: "presenter@example.com", password: "local-presenter" },
+];
 
 function checks(
   github: [CheckStatus, CheckCode],
@@ -290,10 +301,15 @@ export function createSeedData(): LocalData {
     submittedAt: ago(30),
   });
 
+  const users = [...staff, ...voters, newcomer, ...presenters].map((user) => {
+    const login = TEST_LOGINS.find((l) => l.userId === user.id);
+    return login ? { ...user, email: login.email } : user;
+  });
+
   return {
     version: 2,
     events: [event],
-    users: [...staff, ...voters, newcomer, ...presenters],
+    users,
     projects,
     peerBallots: [
       ["jordan", 1, 6, 8],

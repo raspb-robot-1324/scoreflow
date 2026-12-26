@@ -300,7 +300,6 @@ export const en = {
   "judge.left.one": "{n} left",
   "judge.left.other": "{n} left",
   "judge.save": "Save",
-  "judge.saveNext": "Save and next",
   "judge.isSaved": "Saved",
   "judge.goNext": "Go to the next",
   "judge.saved": "{name}: {score}/100, saved.",

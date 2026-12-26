@@ -301,7 +301,6 @@ export const fr: Record<keyof typeof en, string> = {
   "judge.left.one": "Reste {n}",
   "judge.left.other": "Reste {n}",
   "judge.save": "Enregistrer",
-  "judge.saveNext": "Enregistrer et suivant",
   "judge.isSaved": "Enregistré",
   "judge.goNext": "Passer au suivant",
   "judge.saved": "{name} : {score}/100, enregistré.",

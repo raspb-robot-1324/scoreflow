@@ -6,10 +6,11 @@ import { DeskWindow } from "@/components/home/desk-window";
 import { ClosedScreen } from "@/components/shell/closed-screen";
 import { Photo } from "@/components/ui/photo";
 import { EDITION } from "@/lib/edition";
+import { HOME } from "@/lib/home";
 import { getTranslator } from "@/lib/i18n/server";
 import { canBrowseProjects } from "@/lib/phase-access";
 import { getStore } from "@/lib/store";
-import { getViewer, HOME } from "@/lib/viewer";
+import { getViewer } from "@/lib/viewer";
 
 export default async function HomePage() {
   const { user, event } = await getViewer();

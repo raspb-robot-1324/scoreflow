@@ -2,6 +2,7 @@ import { cache } from "react";
 import { redirect } from "next/navigation";
 import { getSessionUser } from "./auth";
 import { primaryEvent } from "./events";
+import { HOME } from "./home";
 import { getStore } from "./store";
 import type { EventConfig, Role, SessionUser } from "./types";
 
@@ -18,15 +19,6 @@ export const getViewer = cache(
     return { user, event: own ?? primaryEvent(await store.listEvents()) };
   },
 );
-
-/** Where each kind of account does its work. */
-export const HOME: Record<Role, string> = {
-  unassigned: "/join",
-  participant: "/submit",
-  voter: "/vote",
-  judge: "/judge",
-  admin: "/admin",
-};
 
 /** For pages that belong to certain roles: sends everyone else where they belong. */
 export async function requireViewer(roles: Role[], path: string) {

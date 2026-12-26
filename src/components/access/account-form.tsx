@@ -2,17 +2,22 @@
 
 import { useState } from "react";
 import { api, ApiError } from "@/lib/api";
+import { HOME } from "@/lib/home";
 import { useI18n } from "@/lib/i18n/client";
-import { errorMessage, useAction } from "@/lib/use-action";
+import type { Role } from "@/lib/types";
+import { errorMessage, leaveFor, useAction } from "@/lib/use-action";
 import { TextField } from "../ui/field";
 
 const MIN_PASSWORD = 8;
 
-/** Signs in, or creates the account and joins the code's track in one go. */
+/**
+ * Signs in, or creates the account and joins the code's track in one go. Then
+ * opens `next`, or the page where that role does its work.
+ */
 export function AccountForm({
   mode: initialMode,
   code,
-  next = "/",
+  next,
 }: {
   mode: "login" | "register";
   code?: string;
@@ -36,15 +41,13 @@ export function AccountForm({
     }
     void run(async () => {
       try {
-        await api("POST", `/api/auth/${mode}`, {
+        const { role } = await api<{ role: Role }>("POST", `/api/auth/${mode}`, {
           ...(creating && { name: read("name") }),
           email: read("email"),
           password: read("password"),
           code,
         });
-        window.location.assign(next);
-        // Keep the button busy until the next page is there.
-        await new Promise(() => undefined);
+        await leaveFor(next ?? HOME[role]);
       } catch (failure) {
         const known = failure instanceof ApiError ? failure.code : "UNEXPECTED";
         const aboutEmail =

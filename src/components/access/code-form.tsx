@@ -3,8 +3,10 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api } from "@/lib/api";
+import { HOME } from "@/lib/home";
 import { useI18n } from "@/lib/i18n/client";
-import { errorMessage, useAction } from "@/lib/use-action";
+import type { Role } from "@/lib/types";
+import { errorMessage, leaveFor, useAction } from "@/lib/use-action";
 import { TextField } from "../ui/field";
 
 /**
@@ -35,8 +37,8 @@ export function CodeForm({
     void run(async () => {
       try {
         if (signedIn) {
-          await api("POST", "/api/join", { code });
-          window.location.assign("/");
+          const { role } = await api<{ role: Role }>("POST", "/api/join", { code });
+          await leaveFor(HOME[role]);
         } else {
           await api("POST", "/api/codes", { code });
           router.push(`/join?code=${encodeURIComponent(code.trim())}`);

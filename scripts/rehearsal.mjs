@@ -264,6 +264,14 @@ async function rehearse() {
     );
   }
 
+  step("The code page sends people on once their code is used");
+  for (const [person, code, home] of [[presenters[4], codes.participant, "/submit"], [voters[2], codes.voter, "/vote"], [judges[0], codes.judge, "/judge"], [alex, codes.admin, "/admin"]]) {
+    const { status, headers } = await person.send("GET", `/join?code=${code}`);
+    const location = headers.get("location");
+    check(`${person.name} lands on ${home}`, status === 307 && location === home, `${status} ${location}`);
+  }
+  check("another role's code still shows the form", (await voters[2].page(`/join?code=${codes.judge}`)).status === 200);
+
   step("Nobody sees what isn't theirs");
   for (const [person, url] of [[anyone, "/leaderboard"], [anyone, "/admin"], [presenters[4], "/leaderboard"], [voters[2], "/leaderboard"], [voters[2], "/admin?tab=codes"], [judges[0], "/admin"], [presenters[4], `/projects/${projects[2]}/edit`]]) {
     const { status } = await person.send("GET", url);

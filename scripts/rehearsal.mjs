@@ -181,7 +181,13 @@ async function rehearse() {
 
   step("Organizers number the tables, share out judges and open voting");
   await admin({ action: "numberBooths" });
-  await admin({ action: "distributeJudges", perProject: 3 });
+  // Organizers change their mind: the number they pick last is the one that counts.
+  for (const perProject of [4, 1, 3]) {
+    const { json } = await admin({ action: "distributeJudges", perProject });
+    const assigned = [...(await alex.page("/admin?tab=judges")).text.matchAll(/\\"assigned\\":\[([^\]]*)\]/g)].map((m) => m[1].split(",").filter(Boolean).length);
+    check(`${perProject} judges per project`, json.perProject === perProject && json.above === 0 && assigned.reduce((a, b) => a + b, 0) === TEAMS * perProject, JSON.stringify({ json, assigned }));
+    check("the work is even", Math.max(...assigned) - Math.min(...assigned) <= 1, assigned.join(" "));
+  }
   await voters[0].refused("VOTING_CLOSED", "PUT", "/api/votes", { projectIds: projects.slice(0, 3) });
   await admin({ action: "setPhase", phase: "voting" });
   await presenters[0].refused("SUBMISSIONS_CLOSED", "PATCH", `/api/projects/${projects[0]}`, { changes: { tagline: "Too late" }, base: { tagline: written(0, 0) } });
@@ -221,6 +227,11 @@ async function rehearse() {
   check("no ballot is lost", sum(rows, "public_choice_votes") === VOTERS * 3, sum(rows, "public_choice_votes"));
   check("no score is lost", sum(rows, "judges_done") === TEAMS * 3, sum(rows, "judges_done"));
   check("8 out of 10 everywhere is 80", rows.every((row) => Number(row.judge_average) === 80));
+
+  step("A project is flagged as possibly made by AI");
+  await admin({ action: "setAiFlag", projectId: projects[1], flagged: true, note: "One huge commit" });
+  check("organizers see the flag in the results", (await alex.page("/leaderboard")).visible.includes("One huge commit"));
+  check("judges don't", !(await judges[0].page("/leaderboard")).text.includes("One huge commit"));
 
   step("One project is disqualified, and its voters pick a replacement");
   const out = projects[0];

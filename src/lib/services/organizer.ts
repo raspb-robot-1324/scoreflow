@@ -1,5 +1,5 @@
 import { randomUUID } from "crypto";
-import { compareBooths, distributeJudges } from "../assign";
+import { compareBooths, shareProjects } from "../assign";
 import {
   makeOrganizerCode,
   makeTemporaryPassword,
@@ -156,27 +156,50 @@ export async function assignJudge(judgeId: string, projectId: string) {
 }
 
 export async function unassignJudge(judgeId: string, projectId: string) {
-  await (await getStore()).removeAssignment({ judgeId, projectId });
+  await (await getStore()).removeAssignments([{ judgeId, projectId }]);
 }
 
-/** Tops every project up to `perProject` judges. Never removes anyone. */
-export async function distributeEvenly(eventId: string, perProject: number) {
+/**
+ * Gives every project `perProject` judges and splits the work evenly. Judges
+ * keep what they have already scored, and organizers keep the projects they
+ * were given by hand.
+ */
+export async function shareOutProjects(eventId: string, perProject: number) {
   const store = await getStore();
   const snapshot = await store.getSnapshot(eventId);
   if (!snapshot) throw new AppError("EVENT_NOT_FOUND");
-  const judges = snapshot.users.filter(
-    (u) => u.role === "judge" && u.eventId === eventId,
-  );
+  const { users, projects, assignments, judgeScores } = snapshot;
+  const judges = users.filter((u) => u.role === "judge" && u.eventId === eventId);
   if (judges.length === 0) throw new AppError("NO_JUDGES");
-  const projects = snapshot.projects.filter((p) => !p.vetoed).sort(compareBooths);
-  const added = distributeJudges(
-    projects.map((p) => p.id),
-    judges.map((j) => j.id),
-    snapshot.assignments,
+
+  const judgeIds = judges.map((j) => j.id);
+  const organizers = new Set(users.filter((u) => u.role === "admin").map((u) => u.id));
+  const isComing = (id: string) => judgeIds.includes(id) || organizers.has(id);
+  const current = assignments.filter((a) => isComing(a.judgeId));
+  // People who aren't judges any more: nobody should wait for their scores.
+  const gone = assignments.filter((a) => !isComing(a.judgeId));
+  const inTheRunning = projects.filter((p) => !p.vetoed).sort(compareBooths);
+  const { add, remove } = shareProjects({
+    projectIds: inTheRunning.map((p) => p.id),
+    judgeIds,
+    current,
+    fixed: judgeScores,
     perProject,
-  );
-  await store.addAssignments(added);
-  return { added: added.length };
+  });
+  // In this order, no project is without judges in between.
+  await store.addAssignments(add);
+  await store.removeAssignments([...remove, ...gone]);
+
+  const target = Math.min(perProject, judges.length);
+  const count = (id: string, list: { projectId: string }[]) =>
+    list.filter((a) => a.projectId === id).length;
+  return {
+    perProject: target,
+    /** Projects that keep more judges than that. */
+    above: inTheRunning.filter(
+      ({ id }) => count(id, current) + count(id, add) - count(id, remove) > target,
+    ).length,
+  };
 }
 
 export async function setBooth(projectId: string, booth: string) {

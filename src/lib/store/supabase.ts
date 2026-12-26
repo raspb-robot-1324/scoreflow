@@ -476,15 +476,24 @@ export function createSupabaseStore(
         ),
       );
     },
-    removeAssignment: ({ judgeId, projectId }) =>
-      run(
-        "removeAssignment",
-        sb
-          .from("judge_assignments")
-          .delete()
-          .eq("judge_id", judgeId)
-          .eq("project_id", projectId),
-      ),
+    async removeAssignments(assignments) {
+      const projectsOf = new Map<string, string[]>();
+      for (const { judgeId, projectId } of assignments) {
+        projectsOf.set(judgeId, [...(projectsOf.get(judgeId) ?? []), projectId]);
+      }
+      await Promise.all(
+        [...projectsOf].map(([judgeId, projectIds]) =>
+          run(
+            "removeAssignments",
+            sb
+              .from("judge_assignments")
+              .delete()
+              .eq("judge_id", judgeId)
+              .in("project_id", projectIds),
+          ),
+        ),
+      );
+    },
     listScoresByJudge: (judgeId) =>
       all("listScoresByJudge", "judge_scores", "judge_id", [judgeId], ["project_id"], toScore),
     listScoresForProject: (projectId) =>

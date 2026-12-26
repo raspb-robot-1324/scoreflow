@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { toast } from "sonner";
+import { api } from "@/lib/api";
 import { useI18n } from "@/lib/i18n/client";
 import { PixelIcon } from "../ui/pixel-icon";
 import { Window } from "../ui/window";
@@ -10,6 +12,12 @@ import { useAdmin } from "./use-admin";
 export type AdminJudge = { id: string; name: string; organizer: boolean; assigned: string[]; done: string[] };
 type ProjectOption = { id: string; name: string; booth?: string };
 
+/** What most projects have now, so the field shows what is in place. */
+function usualCount(counts: number[]): number | undefined {
+  const times = (n: number) => counts.filter((count) => count === n).length;
+  return [...new Set(counts)].filter((n) => n > 0).sort((a, b) => times(b) - times(a))[0];
+}
+
 export function JudgesPanel({
   judges,
   projects,
@@ -18,11 +26,26 @@ export function JudgesPanel({
   projects: ProjectOption[];
 }) {
   const { t } = useI18n();
-  const { act, pending } = useAdmin();
+  const { run, refresh, pending } = useAdmin();
   const real = judges.filter((j) => !j.organizer).length;
-  const [perProject, setPerProject] = useState(Math.min(3, Math.max(1, real)));
   const count = (id: string) => judges.filter((j) => j.assigned.includes(id)).length;
   const uncovered = projects.filter((p) => count(p.id) === 0);
+  const [perProject, setPerProject] = useState(
+    () => usualCount(projects.map((p) => count(p.id))) ?? Math.min(3, Math.max(1, real)),
+  );
+
+  const shareOut = () =>
+    run(async () => {
+      const result = await api<{ perProject: number; above: number }>("POST", "/api/admin", {
+        action: "distributeJudges",
+        perProject,
+      });
+      toast.success(
+        t.count("judges.shared", result.perProject),
+        result.above > 0 ? { description: t.count("judges.above", result.above) } : undefined,
+      );
+      refresh();
+    });
 
   return (
     <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_350px]">
@@ -56,7 +79,7 @@ export function JudgesPanel({
               type="button"
               className="btn"
               disabled={pending || real === 0 || projects.length === 0}
-              onClick={() => act({ action: "distributeJudges", perProject }, t("judges.shared"))}
+              onClick={shareOut}
             >
               {t("judges.shareSubmit")}
             </button>

@@ -249,10 +249,11 @@ export function createLocalStore(
           if (!exists) db.assignments.push(next);
         }
       }),
-    removeAssignment: ({ judgeId, projectId }) =>
+    removeAssignments: (assignments) =>
       write((db) => {
         db.assignments = db.assignments.filter(
-          (a) => a.judgeId !== judgeId || a.projectId !== projectId,
+          (a) =>
+            !assignments.some((b) => a.judgeId === b.judgeId && a.projectId === b.projectId),
         );
       }),
     listScoresByJudge: (judgeId) =>

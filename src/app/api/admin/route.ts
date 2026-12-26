@@ -43,7 +43,7 @@ export const POST = route(async (request) => {
     case "unassignJudge":
       return organizer.unassignJudge(body.judgeId, body.projectId);
     case "distributeJudges":
-      return organizer.distributeEvenly(eventId, body.perProject);
+      return organizer.shareOutProjects(eventId, body.perProject);
     case "setBooth":
       return organizer.setBooth(body.projectId, body.booth);
     case "numberBooths":

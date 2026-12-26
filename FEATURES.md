@@ -47,7 +47,8 @@ themselves.
 
 - Phase and timer, with a warning about what isn't ready before moving on.
 - Table numbers, printable signs with QR codes.
-- Judges shared out evenly, or by hand.
+- Judges shared out evenly, or by hand. The number per project can change at any
+  time; judges keep what they have already scored.
 - Roles, teams, new passwords, new codes.
 - Rubric and weights.
 - Disqualify, flag as AI-generated, delete.

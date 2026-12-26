@@ -342,12 +342,47 @@ export function describeRules(index: number) {
     });
 
     describe("judging", () => {
+      it("follows the number of judges per project, up and down", async () => {
+        const list = await projects(6);
+        const [scoredId, ...others] = ids(list);
+        const judges = await together(3, () => person(store, "judge", event.id));
+        const boss = await person(store, "admin", event.id);
+        const judgesOn = async (id: string) =>
+          (await store.getSnapshot(event.id))!.assignments.filter((a) => a.projectId === id).length;
+
+        expect(await organizer.shareOutProjects(event.id, 3)).toEqual({ perProject: 3, above: 0 });
+        await phase("voting");
+        for (const judge of judges) {
+          await saveScore(judge, { projectId: scoredId, scores: fullScores(7) });
+        }
+        await organizer.assignJudge(boss.id, others[0]);
+
+        // Everyone already scored the first project, so it keeps all three.
+        expect(await organizer.shareOutProjects(event.id, 1)).toEqual({ perProject: 1, above: 1 });
+        expect(await judgesOn(scoredId)).toBe(3);
+        expect(await Promise.all(others.map(judgesOn))).toEqual(others.map(() => 1));
+        expect(await store.listAssignmentsForJudge(boss.id)).toHaveLength(1);
+
+        expect(await organizer.shareOutProjects(event.id, 2)).toEqual({ perProject: 2, above: 1 });
+        expect(await Promise.all(others.map(judgesOn))).toEqual(others.map(() => 2));
+
+        // A judge who changes role hands their projects to the others.
+        await organizer.setRole(boss, event.id, judges[0].id, "voter");
+        expect(await organizer.shareOutProjects(event.id, 5)).toMatchObject({ perProject: 2 });
+        expect(await store.listAssignmentsForJudge(judges[0].id)).toEqual([]);
+        for (const judge of judges.slice(1)) {
+          expect(await store.listAssignmentsForJudge(judge.id)).toHaveLength(6);
+        }
+        const { judges: ranking } = buildResults((await store.getSnapshot(event.id))!);
+        expect(ranking.find((e) => e.projectId === scoredId)?.judgeScore).toBe(70);
+      });
+
       it("keeps every score when all judges save at once", async () => {
         const list = await projects(5);
         const judges = await together(6, () =>
           person(store, "judge", event.id),
         );
-        await organizer.distributeEvenly(event.id, 6);
+        await organizer.shareOutProjects(event.id, 6);
         await phase("judging");
         await Promise.all(
           judges.flatMap((judge) =>

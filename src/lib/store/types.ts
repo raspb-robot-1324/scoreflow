@@ -81,7 +81,7 @@ export interface Store {
 
   listAssignmentsForJudge(judgeId: string): Promise<JudgeAssignment[]>;
   addAssignments(assignments: JudgeAssignment[]): Promise<void>;
-  removeAssignment(assignment: JudgeAssignment): Promise<void>;
+  removeAssignments(assignments: JudgeAssignment[]): Promise<void>;
   listScoresByJudge(judgeId: string): Promise<JudgeScore[]>;
   listScoresForProject(projectId: string): Promise<JudgeScore[]>;
   saveScore(score: JudgeScore): Promise<void>;

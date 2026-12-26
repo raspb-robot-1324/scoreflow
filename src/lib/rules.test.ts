@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compareBooths, distributeJudges } from "./assign";
+import { compareBooths, shareProjects } from "./assign";
 import { makeOrganizerCode, makeTeamCode, slugify } from "./codes";
 import { missingItems } from "./completeness";
 import { AppError, isAppError } from "./errors";
@@ -172,26 +172,65 @@ describe("results", () => {
   });
 });
 
-describe("judge distribution", () => {
-  const projects = Array.from({ length: 11 }, (_, i) => `p${i}`);
-  const judges = ["a", "b", "c", "d"];
-  it("reaches the target, evenly, without repeats", () => {
-    const added = distributeJudges(projects, judges, [], 3);
-    expect(added).toHaveLength(33);
-    expect(new Set(added.map((a) => `${a.judgeId}/${a.projectId}`)).size).toBe(
-      33,
-    );
-    const loads = judges.map(
-      (j) => added.filter((a) => a.judgeId === j).length,
-    );
-    expect(Math.max(...loads) - Math.min(...loads)).toBeLessThanOrEqual(1);
+describe("sharing projects between judges", () => {
+  type Pair = { judgeId: string; projectId: string };
+  const ids = (letter: string, n: number) => Array.from({ length: n }, (_, i) => `${letter}${i}`);
+  const share = (projects: string[], judges: string[], current: Pair[], perProject: number, fixed: Pair[] = []) => {
+    const { add, remove } = shareProjects({ projectIds: projects, judgeIds: judges, current, fixed, perProject });
+    const gone = new Set(remove.map((a) => `${a.judgeId}/${a.projectId}`));
+    const after = [...current.filter((a) => !gone.has(`${a.judgeId}/${a.projectId}`)), ...add];
+    const per = (key: keyof Pair, list: string[]) => list.map((id) => after.filter((a) => a[key] === id).length);
+    return { add, remove, after, judges: per("projectId", projects), work: per("judgeId", judges) };
+  };
+  const gap = (work: number[]) => Math.max(...work) - Math.min(...work);
+  const projects = ids("p", 11);
+  const judges = ids("j", 4);
+
+  it("reaches the number, evenly, without repeats", () => {
+    const result = share(projects, judges, [], 3);
+    expect(result.judges).toEqual(Array(11).fill(3));
+    expect(new Set(result.after.map((a) => `${a.judgeId}/${a.projectId}`)).size).toBe(33);
+    expect(gap(result.work)).toBeLessThanOrEqual(1);
   });
-  it("tops up what exists and is safe to repeat", () => {
-    const first = distributeJudges(projects, judges, [], 2);
-    expect(distributeJudges(projects, judges, first, 2)).toEqual([]);
+  it.each([[3, 1], [3, 2], [1, 3], [4, 2]])("going from %i to %i judges changes every project", (from, to) => {
+    const { after } = share(projects, judges, [], from);
+    const result = share(projects, judges, after, to);
+    expect(result.judges).toEqual(Array(11).fill(to));
+    expect(gap(result.work)).toBeLessThanOrEqual(1);
+    // Only what the new number needs.
+    expect(result.add.length + result.remove.length).toBe(11 * Math.abs(from - to));
+  });
+  it("changes nothing when repeated", () => {
+    const { after } = share(projects, judges, [], 2);
+    expect(share(projects, judges, after, 2)).toMatchObject({ add: [], remove: [] });
+  });
+  it("gives a judge who joins late a fair part", () => {
+    const { after } = share(projects, judges, [], 3);
+    const result = share(projects, [...judges, "late"], after, 3);
+    expect(result.judges).toEqual(Array(11).fill(3));
+    expect(gap(result.work)).toBeLessThanOrEqual(1);
   });
   it("stops at the number of judges", () => {
-    expect(distributeJudges(["p"], ["a", "b"], [], 5)).toHaveLength(2);
+    expect(share(["p"], ["a", "b"], [], 5).judges).toEqual([2]);
+  });
+  it("never takes away a scored project, whatever the numbers", () => {
+    let state = 7;
+    const upTo = (n: number) => (state = (state * 48271) % 2147483647) % n;
+    for (let run = 0; run < 400; run += 1) {
+      const p = ids("p", 1 + upTo(30));
+      const j = ids("j", 1 + upTo(9));
+      const { after } = share(p, j, [], 1 + upTo(5));
+      const scored = after.filter(() => upTo(4) === 0);
+      const byHand = { judgeId: "organizer", projectId: p[0] };
+      const wanted = 1 + upTo(5);
+      const result = share(p, j, [...after, byHand], wanted, scored);
+      expect(result.after).toEqual(expect.arrayContaining([...scored, byHand]));
+      result.judges.forEach((n, i) => {
+        const kept = scored.filter((a) => a.projectId === p[i]).length + (i === 0 ? 1 : 0);
+        expect(n, `run ${run}`).toBe(Math.max(kept, Math.min(wanted, j.length + (i === 0 ? 1 : 0))));
+      });
+      expect(new Set(result.after.map((a) => `${a.judgeId}/${a.projectId}`)).size).toBe(result.after.length);
+    }
   });
 });
 

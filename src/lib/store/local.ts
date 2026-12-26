@@ -20,13 +20,25 @@ function matches(password: string, stored: string): boolean {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
+/** What a local store holds between calls. */
+export interface LocalMemory {
+  data: LocalData | null;
+  queue: Promise<unknown>;
+  lastTime: number;
+}
+export const newMemory = (): LocalMemory => ({
+  data: null,
+  queue: Promise.resolve(),
+  lastTime: 0,
+});
+
 /**
  * Development store: one JSON file, one queue. It enforces the same rules as the
  * database (unique booths, one team per person, last-write checks) so behaviour
  * seen locally is behaviour you get live. Pass `file: null` to stay in memory.
  */
 export function createLocalStore(
-  options: { file?: string | null; seed?: () => LocalData } = {},
+  options: { file?: string | null; seed?: () => LocalData; memory?: LocalMemory } = {},
 ): Store & { reset(): Promise<void> } {
   const file = options.file === undefined ? DEFAULT_FILE : options.file;
   const seed = () => {
@@ -37,33 +49,31 @@ export function createLocalStore(
     return fresh;
   };
 
-  let data: LocalData | null = null;
-  let queue: Promise<unknown> = Promise.resolve();
-  let lastTime = 0;
+  const memory = options.memory ?? newMemory();
 
   /** Always later than anything before it, so a changed row never looks unchanged. */
   const now = (previous?: string) => {
-    lastTime = Math.max(
+    memory.lastTime = Math.max(
       Date.now(),
-      lastTime + 1,
+      memory.lastTime + 1,
       previous ? Date.parse(previous) + 1 : 0,
     );
-    return new Date(lastTime).toISOString();
+    return new Date(memory.lastTime).toISOString();
   };
 
   async function load(): Promise<LocalData> {
-    if (data) return data;
+    if (memory.data) return memory.data;
     if (file) {
       try {
         const parsed = JSON.parse(await fs.readFile(file, "utf8")) as LocalData;
-        if (parsed.version === 2) return (data = parsed);
+        if (parsed.version === 2) return (memory.data = parsed);
       } catch {
         // First run, or a file from an older version: start from the seed.
       }
     }
-    data = seed();
-    await persist(data);
-    return data;
+    memory.data = seed();
+    await persist(memory.data);
+    return memory.data;
   }
 
   async function persist(next: LocalData) {
@@ -75,8 +85,8 @@ export function createLocalStore(
   }
 
   function enqueue<T>(work: () => Promise<T>): Promise<T> {
-    const result = queue.then(work);
-    queue = result.catch(() => undefined);
+    const result = memory.queue.then(work);
+    memory.queue = result.catch(() => undefined);
     return result;
   }
 
@@ -88,7 +98,7 @@ export function createLocalStore(
       const draft = structuredClone(await load());
       const result = change(draft);
       await persist(draft);
-      data = draft;
+      memory.data = draft;
       return structuredClone(result);
     });
 
@@ -111,8 +121,8 @@ export function createLocalStore(
 
     reset: () =>
       enqueue(async () => {
-        data = seed();
-        await persist(data);
+        memory.data = seed();
+        await persist(memory.data);
       }),
 
     listEvents: () => read((db) => db.events),

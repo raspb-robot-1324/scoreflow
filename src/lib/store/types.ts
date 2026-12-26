@@ -17,7 +17,7 @@ export type NewAccount = {
   eventId?: string;
 };
 
-export type ProjectPatch = Partial<Omit<Project, "id" | "eventId" | "createdAt">>;
+export type ProjectPatch = Partial<Omit<Project, "id" | "eventId" | "ownerId" | "createdAt">>;
 export type EventPatch = Partial<Omit<EventConfig, "id" | "createdAt">>;
 export type UserPatch = {
   name?: string;
@@ -81,7 +81,7 @@ export interface Store {
 
   listAssignmentsForJudge(judgeId: string): Promise<JudgeAssignment[]>;
   addAssignments(assignments: JudgeAssignment[]): Promise<void>;
-  removeAssignment(assignment: JudgeAssignment): Promise<void>;
+  removeAssignments(assignments: JudgeAssignment[]): Promise<void>;
   listScoresByJudge(judgeId: string): Promise<JudgeScore[]>;
   listScoresForProject(projectId: string): Promise<JudgeScore[]>;
   saveScore(score: JudgeScore): Promise<void>;

@@ -10,9 +10,10 @@ import {
 import { cx } from "@/lib/cx";
 import { useI18n } from "@/lib/i18n/client";
 import type { MessageKey } from "@/lib/i18n/translate";
+import type { SaveStatus } from "@/lib/project-draft";
 import { FIELD_NAMES, fieldProblem, isLink, type FieldName } from "@/lib/project-fields";
 import { normalizeUrl } from "@/lib/url";
-import { useAutosave, type SaveStatus } from "@/lib/use-autosave";
+import { useAutosave } from "@/lib/use-autosave";
 import { parseGitHubUrl } from "@/lib/validators/github-url";
 import type { EditorProject } from "@/lib/views";
 import { TextArea, TextField } from "../ui/field";

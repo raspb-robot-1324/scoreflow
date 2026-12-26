@@ -244,6 +244,7 @@ export function createSeedData(): LocalData {
     return {
       id,
       eventId: EVENT_ID,
+      ownerId: members.length > 0 ? `team${index + 1}-1` : undefined,
       tagline: "",
       description: "",
       inspiration: "",

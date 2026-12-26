@@ -6,17 +6,18 @@ import { DemoPeople } from "@/components/access/demo-people";
 import { Desktop } from "@/components/shell/page";
 import { Window } from "@/components/ui/window";
 import { isDemoEnabled } from "@/lib/env";
+import { HOME } from "@/lib/home";
 import { getTranslator } from "@/lib/i18n/server";
 import { getStore } from "@/lib/store";
-import { getViewer, HOME } from "@/lib/viewer";
+import { getViewer } from "@/lib/viewer";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getTranslator())("nav.login") };
 }
 
 /** Only ever sends people to a page of this site. */
-function safePath(next: unknown): string {
-  return typeof next === "string" && /^\/(?![/\\])/.test(next) ? next : "/";
+function safePath(next: unknown): string | undefined {
+  return typeof next === "string" && /^\/(?![/\\])/.test(next) ? next : undefined;
 }
 
 export default async function LoginPage({
@@ -26,7 +27,7 @@ export default async function LoginPage({
 }) {
   const next = safePath((await searchParams).next);
   const [t, { user, event }] = await Promise.all([getTranslator(), getViewer()]);
-  if (user) redirect(next === "/" ? HOME[user.role] : next);
+  if (user) redirect(next ?? HOME[user.role]);
 
   const people =
     isDemoEnabled() && event

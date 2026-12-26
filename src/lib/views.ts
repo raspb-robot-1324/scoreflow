@@ -38,7 +38,7 @@ export type ProjectDetail = Pick<
 
 export type EditorProject = Omit<
   Project,
-  "checks" | "vetoed" | "vetoReason" | "aiFlagged" | "aiFlagNote" | "eventId"
+  "checks" | "vetoed" | "vetoReason" | "aiFlagged" | "aiFlagNote" | "eventId" | "ownerId"
 >;
 
 /** Judges and organizers only. */

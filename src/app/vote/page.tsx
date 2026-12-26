@@ -6,7 +6,7 @@ import { Window } from "@/components/ui/window";
 import { BallotDesk } from "@/components/voting/ballot-desk";
 import { compareBooths } from "@/lib/assign";
 import { getTranslator } from "@/lib/i18n/server";
-import { requiredPicks } from "@/lib/scoring";
+import { placePoints, rankedPicks, requiredPicks } from "@/lib/scoring";
 import { getStore } from "@/lib/store";
 import { requireViewer } from "@/lib/viewer";
 import { projectSummary } from "@/lib/views";
@@ -29,19 +29,20 @@ export default async function VotePage() {
 
   if (event?.phase !== "voting") {
     const over = event?.phase === "judging";
-    const picked = projects.filter((p) => ballot?.projectIds.includes(p.id));
+    const picked = (ballot?.projectIds ?? []).flatMap((id) => projects.find((p) => p.id === id) ?? []);
     return (
       <Page title={t("nav.vote")}>
         <Window title={t(over ? "vote.over.title" : "vote.soon.title")} className="max-w-[560px]">
           <p>{t(over ? (picked.length > 0 ? "vote.over.text" : "vote.over.none") : "vote.soon.text")}</p>
           {over && picked.length > 0 && (
-            <ul className="sheet rows mt-4">
-              {picked.map((project) => (
-                <li key={project.id} className="px-3 py-2 font-semibold">
+            <ol className="sheet rows mt-4">
+              {picked.map((project, i) => (
+                <li key={project.id} className="flex items-center px-3 py-2 font-semibold leading-tight">
+                  <span className="w-7 flex-none font-px text-[31px] leading-none text-deep">{i + 1}</span>
                   {project.name}
                 </li>
               ))}
-            </ul>
+            </ol>
           )}
           {event && event.phase !== "draft" && (
             <Link href="/projects" className="btn btn-alt mt-5">
@@ -55,8 +56,7 @@ export default async function VotePage() {
 
   const votable = projects.filter((p) => !p.vetoed).sort(compareBooths);
   const members = await store.listMembers(votable.map((p) => p.id));
-  const cast = ballot?.projectIds ?? [];
-  const saved = cast.filter((id) => votable.some((p) => p.id === id));
+  const saved = rankedPicks(ballot, projects);
   const needed = requiredPicks(event, votable.length);
 
   return (
@@ -72,8 +72,9 @@ export default async function VotePage() {
             projects={votable.map((p) => projectSummary(p, members))}
             saved={saved}
             needed={needed}
+            points={placePoints(event)}
             ids={{ eventId: event.id, userId: user.id }}
-            lostPick={saved.length < cast.length}
+            lostPick={saved.length < (ballot?.projectIds.length ?? 0)}
             readOnly={Boolean(user.viewAs)}
           />
         </>

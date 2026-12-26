@@ -47,7 +47,7 @@ function write(key: string, picks: string[] | null) {
 }
 
 /**
- * Picks that aren't cast yet. Kept on the device, so voters can walk around,
+ * Picks that aren't cast yet, favourite first. Kept on the device, so voters can walk around,
  * open projects from their page and come back without losing them.
  */
 export function useBallotDraft(ids: { eventId: string; userId: string }, saved: string[]) {
@@ -67,6 +67,17 @@ export function useBallotDraft(ids: { eventId: string; userId: string }, saved: 
     },
     [key, saved],
   );
+  /** Trades places with the pick above it, among the ones on screen. */
+  const raise = useCallback(
+    (id: string, shown: string[]) => {
+      const now = (parse(read(key)) ?? saved).filter((pick) => shown.includes(pick));
+      const place = now.indexOf(id);
+      if (place < 1) return;
+      [now[place - 1], now[place]] = [now[place], now[place - 1]];
+      write(key, now);
+    },
+    [key, saved],
+  );
   const clearDraft = useCallback(() => write(key, null), [key]);
-  return { picks, toggle, clearDraft };
+  return { picks, toggle, raise, clearDraft };
 }

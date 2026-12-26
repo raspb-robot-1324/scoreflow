@@ -6,6 +6,7 @@ import { Window } from "@/components/ui/window";
 import { compareBooths } from "@/lib/assign";
 import { getTranslator } from "@/lib/i18n/server";
 import { canBrowseProjects, isStaff } from "@/lib/phase-access";
+import { rankedPicks } from "@/lib/scoring";
 import { getStore } from "@/lib/store";
 import { getViewer } from "@/lib/viewer";
 import { projectSummary } from "@/lib/views";
@@ -36,7 +37,9 @@ export default async function ProjectsPage() {
   if (user?.projectId) marks[user.projectId] = t("mark.yours");
   if (user?.role === "voter") {
     const ballot = await store.getBallot(user.id, event.id);
-    for (const id of ballot?.projectIds ?? []) marks[id] = t("mark.voted");
+    rankedPicks(ballot, projects).forEach((id, i) => {
+      marks[id] = t.nth("vote.place", i + 1);
+    });
   }
   if (user && isStaff(user)) {
     const [assignments, scores] = await Promise.all([

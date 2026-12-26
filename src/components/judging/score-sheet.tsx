@@ -88,7 +88,8 @@ export function ScoreSheet({
       });
       writeScoreDraft(judgeId, projectId, null);
       toast.success(t("judge.saved", { name: projectName, score: number.format(result) }));
-      router.push(nextId ? `/judge/${nextId}` : "/judge");
+      // Back to the list: it shows the score just given, and where to go next.
+      router.push("/judge");
       router.refresh();
     });
   }
@@ -190,9 +191,7 @@ export function ScoreSheet({
             ? t("common.working")
             : !touched && saved
               ? t("judge.isSaved")
-              : nextId
-                ? t("judge.saveNext")
-                : t("judge.save")}
+              : t("judge.save")}
         </button>
       </div>
       {nextId && !touched && saved && (

@@ -11,6 +11,12 @@ export function errorMessage(t: Translator, error: unknown): string {
   return t(`error.${known.code}` as MessageKey, known.details as Vars);
 }
 
+/** Loads another page, and keeps the button busy until it is there. */
+export function leaveFor(path: string): Promise<never> {
+  window.location.assign(path);
+  return new Promise(() => undefined);
+}
+
 /**
  * Runs one thing at a time: a second tap while the first is in flight is ignored.
  * Failures show as a message. Resolves to whether it worked.

@@ -62,6 +62,8 @@ export interface User {
 export interface Project {
   id: string;
   eventId: string;
+  /** Who created it. See `ownerOf`: they may have left the team since. */
+  ownerId?: string;
   name: string;
   tagline: string;
   description: string;
@@ -102,6 +104,7 @@ export interface RubricCriterion {
 export interface PeerBallot {
   voterId: string;
   eventId: string;
+  /** Favourite first: the order decides the points. */
   projectIds: string[];
   submittedAt: string;
 }
@@ -133,6 +136,7 @@ export interface EventConfig {
   /** Empty when the event has no co-organizer code. */
   organizerJoinCode: string;
   peerVoteLimit: number;
+  /** What the last place on a ballot is worth. Each place above adds as much again. */
   peerVotePoints: number;
   rubric: RubricCriterion[];
   ownerId: string;
@@ -169,6 +173,7 @@ export interface LeaderboardEntry {
   judgesCompleted: number;
   judgesAssigned: number;
   peerPoints: number;
+  /** Ballots this project is on. */
   peerVotes: number;
   disqualified: boolean;
 }

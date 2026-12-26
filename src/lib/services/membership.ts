@@ -11,6 +11,7 @@ import { publicEvent, primaryEvent } from "../events";
 import { canEditSubmissions } from "../phase-access";
 import { emptyChecks } from "../scoring";
 import { getStore } from "../store";
+import { ownerOf } from "../team";
 import type { EventConfig, Project, PublicEvent, User } from "../types";
 
 /** "Solo or up to four", as promised on the website. */
@@ -90,6 +91,7 @@ export async function createTeam(user: User, name: string): Promise<Project> {
   const project: Project = {
     id: `project-${randomUUID().slice(0, 13)}`,
     eventId: event.id,
+    ownerId: user.id,
     name,
     tagline: "",
     description: "",
@@ -161,14 +163,37 @@ export async function joinTeam(user: User, rawCode: string): Promise<Project> {
   return project;
 }
 
-/** The last person to leave takes the project with them. */
-export async function leaveTeam(user: User): Promise<{ deleted: boolean }> {
+/**
+ * Leaves the project to the others. Someone who turns out to be alone is stopped:
+ * they were told the project would stay, and it would have nobody left.
+ */
+export async function leaveTeam(user: User): Promise<void> {
   await requireOpenEvent(user);
   if (!user.projectId) throw new AppError("NOT_ON_TEAM");
   const store = await getStore();
+  const members = await store.listMembers([user.projectId]);
+  if (members.length < 2) throw new AppError("TEAM_CHANGED");
   await store.releaseTeam(user.id, user.projectId);
+  // The last two can leave at the same instant: nobody could reach it any more.
   const remaining = await store.listMembers([user.projectId]);
-  if (remaining.length > 0) return { deleted: false };
-  await store.deleteProject(user.projectId);
-  return { deleted: true };
+  if (remaining.length === 0) await store.deleteProject(user.projectId);
+}
+
+/**
+ * Only the owner, and only while pages are open. `teamSize` is what they were
+ * shown when asked to confirm, so an old page can't erase a new teammate's work.
+ */
+export async function deleteTeamProject(
+  user: User,
+  projectId: string,
+  teamSize: number,
+): Promise<void> {
+  await requireOpenEvent(user);
+  const store = await getStore();
+  const project = await store.getProject(projectId);
+  if (!project) throw new AppError("PROJECT_NOT_FOUND");
+  const members = await store.listMembers([projectId]);
+  if (ownerOf(project, members)?.id !== user.id) throw new AppError("OWNER_ONLY");
+  if (members.length !== teamSize) throw new AppError("TEAM_CHANGED");
+  await store.deleteProject(projectId);
 }

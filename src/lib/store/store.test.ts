@@ -7,6 +7,7 @@ import {
   STORES,
   together,
 } from "./testing/fixtures";
+import { createInMemorySupabase } from "./testing/supabase-in-memory";
 import type { Store } from "./types";
 
 describe.each(STORES)("%s", (_name, create) => {
@@ -167,5 +168,23 @@ describe.each(STORES)("%s", (_name, create) => {
     await together(103, () => store.insertProject(projectFixture(event.id)));
     const projects = await store.listProjects(event.id);
     expect(new Set(projects.map((p) => p.id)).size).toBe(103);
+  });
+});
+
+describe("photo files", () => {
+  it("go with their project, and only theirs", async () => {
+    const { store, files } = await createInMemorySupabase({ hardened: true });
+    const event = eventFixture();
+    await store.insertEvent(event);
+    const [mine, other] = [projectFixture(event.id), projectFixture(event.id)];
+    const photo = (id: string, name: string) => store.uploadImage(`${id}/${name}.png`, new Uint8Array([1]), "image/png");
+    for (const project of [mine, other]) {
+      await store.insertProject(project);
+      await photo(project.id, "a");
+      await photo(project.id, "b");
+    }
+    expect(files.size).toBe(4);
+    await store.deleteProject(mine.id);
+    expect([...files]).toEqual(["a", "b"].map((name) => `project-images/${other.id}/${name}.png`));
   });
 });

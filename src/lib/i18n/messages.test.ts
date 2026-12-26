@@ -42,7 +42,7 @@ describe("messages", () => {
         new RegExp(
           `^${text
             .replace(/[.*+?^()|[\]\\]/g, "\\$&")
-            .replace(/\$\{[^}]*\}/g, "[\\w-]+")}(\\.(one|other))?$`,
+            .replace(/\$\{[^}]*\}/g, "[\\w-]+")}(\\.(one|two|few|other))?$`,
         ),
     );
     expect(keys.filter((key) => !patterns.some((p) => p.test(key)))).toEqual([]);
@@ -54,5 +54,8 @@ describe("messages", () => {
     expect(english.count("projects.count", 0)).toBe("0 projects");
     expect(french.count("projects.count", 0)).toBe("0 projet");
     expect(french("booth.n", { booth: 12 })).toBe("Table 12");
+    const places = [1, 2, 3, 4, 11, 21];
+    expect(places.map((n) => english.nth("vote.place", n).split(" ")[0])).toEqual(["1st", "2nd", "3rd", "4th", "11th", "21st"]);
+    expect(places.map((n) => french.nth("vote.place", n).split(" ")[0])).toEqual(["1er", "2e", "3e", "4e", "11e", "21e"]);
   });
 });

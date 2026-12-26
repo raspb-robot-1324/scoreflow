@@ -5,7 +5,7 @@ import { Page } from "@/components/shell/page";
 import { Window } from "@/components/ui/window";
 import { getLocale, getTranslator } from "@/lib/i18n/server";
 import { tally } from "@/lib/preflight";
-import { buildResults } from "@/lib/scoring";
+import { buildResults, placePoints } from "@/lib/scoring";
 import { getStore } from "@/lib/store";
 import type { LeaderboardEntry } from "@/lib/types";
 import { requireViewer } from "@/lib/viewer";
@@ -15,7 +15,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function ResultsPage() {
-  const [t, locale, { event }] = await Promise.all([
+  const [t, locale, { user, event }] = await Promise.all([
     getTranslator(),
     getLocale(),
     requireViewer(["judge", "admin"], "/leaderboard"),
@@ -36,6 +36,8 @@ export default async function ResultsPage() {
   const missing = now.scoresExpected - now.scoresDone;
   const projects = new Map(snapshot.projects.map((p) => [p.id, p]));
   const number = new Intl.NumberFormat(`${locale}-CA`);
+
+  const points = new Intl.ListFormat(`${locale}-CA`).format(placePoints(snapshot.event).map(String));
 
   const list = (
     entries: LeaderboardEntry[],
@@ -65,6 +67,12 @@ export default async function ResultsPage() {
               <span className="flex-1 leading-snug">
                 <b className="block">{project.name}</b>
                 <span className="block text-[15px] text-dim">{note}</span>
+                {/* For organizers to settle before prizes are handed out. */}
+                {user.role === "admin" && project.aiFlagged && (
+                  <span className="mt-0.5 block text-[15px] text-stop">
+                    <b>{t("admin.aiFlagged")}</b> {project.aiFlagNote}
+                  </span>
+                )}
               </span>
               <span className={`flex-none font-px leading-none ${podium ? "text-[43px]" : "text-[31px]"}`}>
                 {entry.disqualified ? "" : value(entry)}
@@ -108,11 +116,11 @@ export default async function ResultsPage() {
         </Window>
         <Window title={t("results.public")}>
           <p className="mb-3.5 leading-snug">
-            {t("results.publicText", { ballots: now.ballots, voters: now.voters })}
+            {t("results.publicText", { ballots: now.ballots, voters: now.voters, points })}
           </p>
           {list(
             publicChoice,
-            () => "",
+            (e) => (e.peerVotes > 0 ? t.count("results.ballots", e.peerVotes) : ""),
             (e) => number.format(e.peerPoints),
           )}
         </Window>

@@ -6,7 +6,7 @@
 |---|---|---|
 | **Anyone** | Projects | |
 | **Presenter** | Their project, projects | Writes the project page with up to 3 teammates |
-| **Public** | Ballot, projects | Picks their favourites (3 by default) |
+| **Public** | Ballot, projects | Ranks their favourites (3 by default) |
 | **Judge** | Their tables, projects, results | Scores with the event's rubric |
 | **Organizer** | Everything | Runs the event, and can score too |
 
@@ -29,15 +29,18 @@ themselves.
 
 - Saves while you type. Teammates can edit together; if two people change the
   same field, the app shows both versions and asks which to keep.
+- Whoever creates the project owns it, and can delete it while pages are open. If
+  they leave the team, a teammate becomes the owner.
 - Up to 6 photos, made smaller on the phone before sending.
 - A checklist of what's missing.
 - GitHub, website and automated-test checks, for judges and organizers only.
 
 ## Voting and scoring
 
-- Every pick counts the same. A ballot can change until voting closes.
+- A ballot is a top 3: 3 points for the 1st choice, 2 for the 2nd, 1 for the 3rd.
+  Points add up across ballots. A ballot can change until voting closes.
 - If a pick is disqualified, the voter is told and can replace it. Their other
-  picks still count.
+  picks move up and still count.
 - Judges tap a number per criterion. No default score: a sheet can't be saved
   half done. Unsaved scores survive a reload.
 - Two separate rankings: judges, and Public's Choice. Ties are shown as ties.
@@ -47,7 +50,8 @@ themselves.
 
 - Phase and timer, with a warning about what isn't ready before moving on.
 - Table numbers, printable signs with QR codes.
-- Judges shared out evenly, or by hand.
+- Judges shared out evenly, or by hand. The number per project can change at any
+  time; judges keep what they have already scored.
 - Roles, teams, new passwords, new codes.
 - Rubric and weights.
 - Disqualify, flag as AI-generated, delete.

@@ -31,7 +31,7 @@ const json = (body: unknown, status = 200) =>
 const ident = (name: string) => `"${name.replace(/"/g, '""')}"`;
 
 /** The slice of the Supabase API that the store uses, answered by `db`. */
-function createFetch(db: PGlite): typeof fetch {
+function createFetch(db: PGlite, files: Set<string>): typeof fetch {
   const accounts = new Map<
     string,
     { id: string; email: string; password: string }
@@ -230,10 +230,19 @@ function createFetch(db: PGlite): typeof fetch {
     if (url.pathname.startsWith("/auth/v1/"))
       return auth(url, request.method, body);
     if (url.pathname.startsWith("/storage/v1/object/")) {
-      return json({
-        Id: randomUUID(),
-        Key: url.pathname.replace("/storage/v1/object/", ""),
-      });
+      const key = url.pathname.replace("/storage/v1/object/", "");
+      if (key.startsWith("list/")) {
+        const folder = `${key.replace("list/", "")}/${JSON.parse(body).prefix}/`;
+        const inside = [...files].filter((file) => file.startsWith(folder));
+        return json(inside.map((file) => ({ name: file.replace(folder, "") })));
+      }
+      if (request.method === "DELETE") {
+        const { prefixes } = JSON.parse(body) as { prefixes: string[] };
+        for (const file of prefixes) files.delete(`${key}/${file}`);
+        return json(prefixes.map((name) => ({ name })));
+      }
+      files.add(key);
+      return json({ Id: randomUUID(), Key: key });
     }
     throw new Error(`Unexpected request ${request.method} ${url}`);
   };
@@ -241,11 +250,12 @@ function createFetch(db: PGlite): typeof fetch {
 
 export async function createInMemorySupabase(options: {
   hardened: boolean;
-}): Promise<{ store: Store; db: PGlite }> {
+}): Promise<{ store: Store; db: PGlite; files: Set<string> }> {
   const db = await createDatabase(options);
+  const files = new Set<string>();
   const store = createSupabaseStore(
     { url: "http://supabase.test", serviceRoleKey: "service-role" },
-    { fetch: createFetch(db), pageSize: 50 },
+    { fetch: createFetch(db, files), pageSize: 50 },
   );
-  return { store, db };
+  return { store, db, files };
 }

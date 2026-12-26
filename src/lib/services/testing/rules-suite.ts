@@ -23,6 +23,7 @@ import {
   createTeam,
   joinTeam,
   joinTrack,
+  deleteTeamProject,
   leaveTeam,
   previewCode,
   register,
@@ -193,15 +194,73 @@ export function describeRules(index: number) {
         expect((await joinTeam(friend, typed)).id).toBe(project.id);
       });
 
-      it("deletes the project only when the last person leaves", async () => {
-        const [a, b] = await together(2, () =>
-          person(store, "participant", event.id),
-        );
-        const project = await createTeam(a, "Team");
-        await joinTeam(b, project.joinCode);
-        expect(await leaveTeam(await fresh(a))).toEqual({ deleted: false });
-        expect(await leaveTeam(await fresh(b))).toEqual({ deleted: true });
-        expect(await store.getProject(project.id)).toBeNull();
+      describe("deleting a project", () => {
+        let project: Project;
+        let owner: User;
+        let friend: User;
+        const remove = async (who: User, teamSize: number, id = project.id) =>
+          errorCode(deleteTeamProject(await fresh(who), id, teamSize));
+        beforeEach(async () => {
+          // The friend signed up first: owning a project isn't about that.
+          friend = await person(store, "participant", event.id);
+          owner = await person(store, "participant", event.id);
+          project = await createTeam(owner, "Team");
+          await joinTeam(friend, project.joinCode);
+        });
+
+        it("is for its owner only", async () => {
+          const stranger = await person(store, "participant", event.id);
+          await createTeam(stranger, "Another");
+          expect((await store.getProject(project.id))?.ownerId).toBe(owner.id);
+          expect(await remove(friend, 2)).toBe("OWNER_ONLY");
+          expect(await remove(stranger, 2)).toBe("OWNER_ONLY");
+          expect(await remove(await person(store, "voter", event.id), 2)).toBe("PRESENTERS_ONLY");
+          expect(await remove(owner, 2)).toBe("OK");
+          expect(await store.getProject(project.id)).toBeNull();
+          expect(await remove(owner, 2)).toBe("PROJECT_NOT_FOUND");
+          // Everyone can start again.
+          expect(await errorCode(createTeam(await fresh(owner), "Second try"))).toBe("OK");
+          expect(await errorCode(createTeam(await fresh(friend), "My own"))).toBe("OK");
+          expect(await store.listProjects(event.id)).toHaveLength(3);
+        });
+
+        it("stops when the team isn't the one they were shown", async () => {
+          expect(await remove(owner, 1)).toBe("TEAM_CHANGED");
+          expect(await store.getProject(project.id)).not.toBeNull();
+        });
+
+        it("stops once submissions close", async () => {
+          await phase("voting");
+          expect(await remove(owner, 2)).toBe("SUBMISSIONS_CLOSED");
+          expect(await store.getProject(project.id)).not.toBeNull();
+        });
+
+        it("passes to a teammate when the owner leaves", async () => {
+          await leaveTeam(await fresh(owner));
+          expect(await remove(owner, 1)).toBe("OWNER_ONLY");
+          expect(await remove(friend, 1)).toBe("OK");
+        });
+
+        it("never happens by leaving", async () => {
+          await leaveTeam(await fresh(friend));
+          // Their page may still show the teammate who just left.
+          expect(await errorCode(leaveTeam(await fresh(owner)))).toBe("TEAM_CHANGED");
+          expect(await store.getProject(project.id)).not.toBeNull();
+          expect((await fresh(owner)).projectId).toBe(project.id);
+        });
+
+        it("stays deleted while teammates are saving", async () => {
+          const [writer, boss] = [await fresh(friend), await fresh(owner)];
+          const results = await Promise.all([
+            ...Array.from({ length: 5 }, (_, i) =>
+              errorCode(saveFields(writer, project.id, { tagline: `Draft ${i}` }, {})),
+            ),
+            errorCode(deleteTeamProject(boss, project.id, 2)),
+          ]);
+          expect(results.at(-1)).toBe("OK");
+          for (const result of results) expect(["OK", "PROJECT_NOT_FOUND"]).toContain(result);
+          expect(await store.getProject(project.id)).toBeNull();
+        });
       });
     });
 
@@ -303,6 +362,26 @@ export function describeRules(index: number) {
           publicChoice.map((e) => [e.projectId, e.peerVotes]),
         );
         expect(votes).toEqual({ [a]: 20, [b]: 40, [c]: 40, [d]: 20 });
+        const points = Object.fromEntries(
+          publicChoice.map((e) => [e.projectId, e.peerPoints]),
+        );
+        expect(points).toEqual({ [a]: 60, [b]: 100, [c]: 60, [d]: 20 });
+      });
+
+      it("keeps the order, and counts a new order", async () => {
+        const [a, b, c] = ids(await projects(3));
+        await phase("voting");
+        const voter = await person(store, "voter", event.id);
+        const points = async () => {
+          const { publicChoice } = buildResults((await store.getSnapshot(event.id))!);
+          return [a, b, c].map((id) => publicChoice.find((e) => e.projectId === id)?.peerPoints);
+        };
+        await castBallot(voter, [c, a, b]);
+        expect((await store.getBallot(voter.id, event.id))?.projectIds).toEqual([c, a, b]);
+        expect(await points()).toEqual([2, 1, 3]);
+        await castBallot(voter, [b, a, c]);
+        expect((await store.getBallot(voter.id, event.id))?.projectIds).toEqual([b, a, c]);
+        expect(await points()).toEqual([2, 3, 1]);
       });
 
       it("checks every rule", async () => {
@@ -342,12 +421,47 @@ export function describeRules(index: number) {
     });
 
     describe("judging", () => {
+      it("follows the number of judges per project, up and down", async () => {
+        const list = await projects(6);
+        const [scoredId, ...others] = ids(list);
+        const judges = await together(3, () => person(store, "judge", event.id));
+        const boss = await person(store, "admin", event.id);
+        const judgesOn = async (id: string) =>
+          (await store.getSnapshot(event.id))!.assignments.filter((a) => a.projectId === id).length;
+
+        expect(await organizer.shareOutProjects(event.id, 3)).toEqual({ perProject: 3, above: 0 });
+        await phase("voting");
+        for (const judge of judges) {
+          await saveScore(judge, { projectId: scoredId, scores: fullScores(7) });
+        }
+        await organizer.assignJudge(boss.id, others[0]);
+
+        // Everyone already scored the first project, so it keeps all three.
+        expect(await organizer.shareOutProjects(event.id, 1)).toEqual({ perProject: 1, above: 1 });
+        expect(await judgesOn(scoredId)).toBe(3);
+        expect(await Promise.all(others.map(judgesOn))).toEqual(others.map(() => 1));
+        expect(await store.listAssignmentsForJudge(boss.id)).toHaveLength(1);
+
+        expect(await organizer.shareOutProjects(event.id, 2)).toEqual({ perProject: 2, above: 1 });
+        expect(await Promise.all(others.map(judgesOn))).toEqual(others.map(() => 2));
+
+        // A judge who changes role hands their projects to the others.
+        await organizer.setRole(boss, event.id, judges[0].id, "voter");
+        expect(await organizer.shareOutProjects(event.id, 5)).toMatchObject({ perProject: 2 });
+        expect(await store.listAssignmentsForJudge(judges[0].id)).toEqual([]);
+        for (const judge of judges.slice(1)) {
+          expect(await store.listAssignmentsForJudge(judge.id)).toHaveLength(6);
+        }
+        const { judges: ranking } = buildResults((await store.getSnapshot(event.id))!);
+        expect(ranking.find((e) => e.projectId === scoredId)?.judgeScore).toBe(70);
+      });
+
       it("keeps every score when all judges save at once", async () => {
         const list = await projects(5);
         const judges = await together(6, () =>
           person(store, "judge", event.id),
         );
-        await organizer.distributeEvenly(event.id, 6);
+        await organizer.shareOutProjects(event.id, 6);
         await phase("judging");
         await Promise.all(
           judges.flatMap((judge) =>

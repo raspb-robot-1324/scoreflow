@@ -1,16 +1,18 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { AccountForm } from "@/components/access/account-form";
 import { CodeForm } from "@/components/access/code-form";
 import { Desktop } from "@/components/shell/page";
 import { Window } from "@/components/ui/window";
 import { isAppError } from "@/lib/errors";
+import { HOME } from "@/lib/home";
 import { getTranslator } from "@/lib/i18n/server";
 import type { MessageKey } from "@/lib/i18n/translate";
 import { limitAttempts } from "@/lib/rate-limit";
 import { previewCode } from "@/lib/services/membership";
-import { getViewer, HOME } from "@/lib/viewer";
+import { getViewer } from "@/lib/viewer";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getTranslator())("nav.code") };
@@ -37,6 +39,11 @@ export default async function JoinPage({
   const code = (typeof param === "string" ? param : "").slice(0, 60);
   const [t, { user }] = await Promise.all([getTranslator(), getViewer()]);
   const { match, error } = code ? await lookUp(code) : {};
+
+  // They already used this code: nothing left to do here.
+  if (user && match?.role === user.role && match.event.id === user.eventId) {
+    redirect(HOME[user.role]);
+  }
 
   if (!user && match) {
     return (

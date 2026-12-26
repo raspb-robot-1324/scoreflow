@@ -17,7 +17,7 @@ import {
   canVote,
   isStaff,
 } from "@/lib/phase-access";
-import { requiredPicks } from "@/lib/scoring";
+import { rankedPicks, requiredPicks } from "@/lib/scoring";
 import { getStore } from "@/lib/store";
 import { getViewer } from "@/lib/viewer";
 import { moderation, projectDetail } from "@/lib/views";
@@ -72,7 +72,7 @@ export default async function ProjectPage({ params }: Props) {
       <BallotButton
         projectId={id}
         ids={{ eventId: event.id, userId: user.id }}
-        saved={(ballot?.projectIds ?? []).filter((pick) => votable.includes(pick))}
+        saved={rankedPicks(ballot, projects)}
         votable={votable}
         needed={requiredPicks(event, votable.length)}
       />

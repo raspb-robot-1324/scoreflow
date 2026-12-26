@@ -153,6 +153,46 @@ describe("results", () => {
     expect(publicChoice[0]).toMatchObject({ projectId: "A", peerVotes: 2 });
     expect(judges.every((e) => e.judgesCompleted === 0)).toBe(true);
   });
+  describe("a ranked ballot", () => {
+    const points = (ballots: string[][], overrides: Partial<EventSnapshot> = {}) => {
+      const voters = ballots.map((_, i) => ({ id: `voter-${i}`, name: "", email: "", role: "voter" as const }));
+      const { publicChoice } = buildResults(
+        snapshot({
+          users: voters,
+          peerBallots: ballots.map((projectIds, i) => ({ voterId: voters[i].id, eventId: event.id, projectIds, submittedAt: "" })),
+          ...overrides,
+        }),
+      );
+      return Object.fromEntries(publicChoice.map((e) => [e.projectId, [e.peerPoints, e.peerVotes, e.rank]]));
+    };
+    it("gives 3, 2 and 1 points, added up across voters", () => {
+      expect(points([["A", "B", "C"], ["B", "A", "D"], ["B", "C", "A"]])).toEqual({
+        B: [8, 3, 1],
+        A: [6, 3, 2],
+        C: [3, 2, 3],
+        D: [1, 1, 4],
+      });
+    });
+    it("ranks by points, not by number of ballots", () => {
+      const result = points([["A", "B", "C"], ["A", "B", "C"], ["D", "C", "B"]]);
+      expect(result.A).toEqual([6, 2, 1]);
+      expect(result.B).toEqual([5, 3, 2]);
+    });
+    it("moves picks up when one is disqualified or deleted", () => {
+      expect(points([["A", "B", "C"]], { projects: [{ ...a, vetoed: true }, b, c] })).toEqual({
+        B: [3, 1, 1],
+        C: [2, 1, 2],
+        A: [0, 0, null],
+      });
+      expect(points([["A", "B", "C"]], { projects: [b, c] })).toEqual({ B: [3, 1, 1], C: [2, 1, 2] });
+    });
+    it("follows the number of picks per ballot", () => {
+      const limit = (peerVoteLimit: number) => ({ event: { ...event, peerVoteLimit } });
+      expect(points([["A", "B"]], limit(5))).toMatchObject({ A: [5, 1, 1], B: [4, 1, 2] });
+      // Lowered after someone voted: everyone's extra picks stop counting.
+      expect(points([["A", "B", "C"]], limit(1))).toMatchObject({ A: [1, 1, 1], B: [0, 0, null] });
+    });
+  });
   it("never mixes public votes into the judges' score", () => {
     const base = snapshot({ judgeScores: [score("j1", "B", 9)] });
     const voted = {

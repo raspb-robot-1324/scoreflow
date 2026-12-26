@@ -225,6 +225,17 @@ async function rehearse() {
   const sum = (rows, key) => rows.reduce((total, row) => total + Number(row[key]), 0);
   let rows = await table();
   check("no ballot is lost", sum(rows, "public_choice_votes") === VOTERS * 3, sum(rows, "public_choice_votes"));
+  const pointsFrom = (ballots) => {
+    const total = Object.fromEntries(projects.map((id) => [id, 0]));
+    for (const ballot of ballots) ballot.forEach((id, place) => (total[id] += 3 - place));
+    return total;
+  };
+  const wrongPoints = (rows, ballots) => {
+    const expected = pointsFrom(ballots);
+    return rows.filter((row) => row.disqualified === "no" && Number(row.public_choice_points) !== expected[projects[Number(row.project.split(" ")[1])]]).map((row) => `${row.project}: ${row.public_choice_points}`);
+  };
+  const cast = voters.map((_, v) => ballotOf(v));
+  check("every project has exactly its 3, 2 and 1 points", wrongPoints(rows, cast).length === 0, wrongPoints(rows, cast).join(", "));
   check("no score is lost", sum(rows, "judges_done") === TEAMS * 3, sum(rows, "judges_done"));
   check("8 out of 10 everywhere is 80", rows.every((row) => Number(row.judge_average) === 80));
 
@@ -244,6 +255,8 @@ async function rehearse() {
   // Nobody loses their other picks because one team was disqualified.
   const inTheRunning = rows.filter((row) => row.disqualified === "no");
   check("the other picks on those ballots still count", sum(inTheRunning, "public_choice_votes") === VOTERS * 3 - affected.length, sum(inTheRunning, "public_choice_votes"));
+  const without = cast.map((ballot) => ballot.filter((id) => id !== out));
+  check("the picks after it moved up", wrongPoints(rows, without).length === 0, wrongPoints(rows, without).join(", "));
   check("the disqualified project has no Public's Choice rank", rows.find((row) => row.disqualified === "yes").public_choice_rank === "");
   await Promise.all(affected.map((voter) => voter.do("PUT", "/api/votes", { projectIds: projects.slice(1, 4) })));
   rows = await table();

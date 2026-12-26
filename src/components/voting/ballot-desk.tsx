@@ -13,21 +13,24 @@ import { ProjectCard } from "../projects/project-card";
 import { ProjectSearch, useProjectSearch } from "../projects/project-search";
 import { PixelIcon } from "../ui/pixel-icon";
 
-const sameSet = (a: string[], b: string[]) =>
-  a.length === b.length && a.every((id) => b.includes(id));
+const sameOrder = (a: string[], b: string[]) =>
+  a.length === b.length && a.every((id, i) => id === b[i]);
 
 export function BallotDesk({
   projects,
   saved,
   needed,
+  points,
   ids,
   lostPick,
   readOnly,
 }: {
   projects: ProjectSummary[];
-  /** The ballot as cast, without projects that left the running. */
+  /** The ballot as cast, favourite first, without projects that left the running. */
   saved: string[];
   needed: number;
+  /** What each place is worth, first to last. */
+  points: number[];
   ids: { eventId: string; userId: string };
   /** A project on the cast ballot was disqualified or deleted. */
   lostPick: boolean;
@@ -36,20 +39,25 @@ export function BallotDesk({
   const { t } = useI18n();
   const router = useRouter();
   const [pending, run] = useAction();
-  const { picks: stored, toggle, clearDraft } = useBallotDraft(ids, saved);
+  const { picks: stored, toggle, raise, clearDraft } = useBallotDraft(ids, saved);
   /** Phones only: the list folds away so projects keep most of the screen. */
-  const [unfolded, setUnfolded] = useState(false);
+  const [choice, setChoice] = useState<boolean | null>(null);
+  /** Read out after a move, since the rows trade places silently. */
+  const [moved, setMoved] = useState("");
   const { query, setQuery, found } = useProjectSearch(projects);
 
   const byId = new Map(projects.map((p) => [p.id, p]));
   const picks = stored.filter((id) => byId.has(id)).slice(0, needed);
   const full = picks.length === needed;
-  const cast = saved.length === needed && sameSet(picks, saved);
+  const cast = saved.length === needed && sameOrder(picks, saved);
+  // Opens by itself once full, to check the order before casting.
+  const unfolded = choice ?? (full && !cast);
 
   const submit = () =>
     run(async () => {
       await api("PUT", "/api/votes", { projectIds: picks });
       clearDraft();
+      setChoice(null);
       toast.success(t("vote.saved"));
       router.refresh();
     });
@@ -71,7 +79,8 @@ export function BallotDesk({
         <ProjectSearch query={query} onChange={setQuery} total={projects.length} found={found.length} />
         <div className="grid gap-6 sm:grid-cols-2">
           {found.map((project) => {
-            const picked = picks.includes(project.id);
+            const place = picks.indexOf(project.id) + 1;
+            const picked = place > 0;
             return (
               <ProjectCard
                 key={project.id}
@@ -88,7 +97,7 @@ export function BallotDesk({
                     }
                   >
                     {picked && <PixelIcon name="check" />}
-                    {picked ? t("vote.picked") : t("vote.pick")}
+                    {picked ? t.nth("vote.place", place) : t("vote.pick")}
                   </button>
                 }
               />
@@ -110,7 +119,7 @@ export function BallotDesk({
             className="win-min grid place-items-center text-ink lg:hidden"
             aria-expanded={unfolded}
             aria-label={t(unfolded ? "vote.fold" : "vote.unfold")}
-            onClick={() => setUnfolded(!unfolded)}
+            onClick={() => setChoice(!unfolded)}
           >
             <PixelIcon name={unfolded ? "minus" : "plus"} />
           </button>
@@ -119,14 +128,34 @@ export function BallotDesk({
           <p role="status" className="leading-snug max-lg:sr-only">
             {state}
           </p>
+          <p aria-live="polite" className="sr-only">
+            {moved}
+          </p>
           <ol className={cx("sheet rows mb-2.5 lg:my-4 lg:block", !unfolded && "max-lg:hidden")}>
             {Array.from({ length: needed }, (_, slot) => {
               const project = byId.get(picks[slot]);
               return (
-                <li key={slot} className="flex min-h-[46px] items-center gap-2 pl-3 lg:min-h-[52px]">
-                  <span className={project ? "flex-1 truncate font-semibold" : "flex-1 text-dim"}>
-                    {project ? project.name : t("vote.slot")}
+                <li key={project?.id ?? slot} className="flex min-h-[52px] items-center pl-3">
+                  <span className="w-7 flex-none font-px text-[31px] leading-none text-deep">{slot + 1}</span>
+                  <span className="min-w-0 flex-1 py-1.5 leading-tight">
+                    <span className={project ? "line-clamp-2 font-semibold" : "block text-dim"}>
+                      {project ? project.name : t("vote.slot")}
+                    </span>
+                    <span className="block text-[15px] text-dim">{t.count("vote.points", points[slot])}</span>
                   </span>
+                  {project && slot > 0 && (
+                    <button
+                      type="button"
+                      className="grid w-11 flex-none place-items-center self-stretch hover:bg-ink hover:text-white"
+                      aria-label={t("vote.raise", { name: project.name })}
+                      onClick={() => {
+                        raise(project.id, picks);
+                        setMoved(t("vote.raised", { name: project.name, place: t.nth("vote.place", slot) }));
+                      }}
+                    >
+                      <PixelIcon name="up" />
+                    </button>
+                  )}
                   {project && (
                     <button
                       type="button"

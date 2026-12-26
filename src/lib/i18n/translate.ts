@@ -12,6 +12,12 @@ export type CountKey = MessageKey extends infer Key
     ? Base
     : never
   : never;
+/** Messages with ordinal forms: 1st, 2nd, 3rd, 4th. */
+export type NthKey = MessageKey extends infer Key
+  ? Key extends `${infer Base}.few`
+    ? Base
+    : never
+  : never;
 export type Vars = Record<string, string | number>;
 
 const MESSAGES: Record<Locale, Record<MessageKey, string>> = { en, fr };
@@ -20,6 +26,8 @@ export interface Translator {
   (key: MessageKey, vars?: Vars): string;
   /** Picks singular or plural the way the language does ("0 projet", "0 projects"). */
   count: (key: CountKey, count: number, vars?: Vars) => string;
+  /** "1st choice", "2e choix". */
+  nth: (key: NthKey, n: number) => string;
 }
 
 export function createTranslator(locale: Locale): Translator {
@@ -34,6 +42,8 @@ export function createTranslator(locale: Locale): Translator {
     const form = rules.select(count) === "one" ? "one" : "other";
     return t(`${key}.${form}` as MessageKey, { n: count, ...vars });
   };
+  const ordinals = new Intl.PluralRules(locale, { type: "ordinal" });
+  t.nth = (key, n) => t(`${key}.${ordinals.select(n)}` as MessageKey, { n });
   return t;
 }
 

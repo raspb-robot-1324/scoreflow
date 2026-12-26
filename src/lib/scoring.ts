@@ -4,6 +4,8 @@ import type {
   EventSnapshot,
   JudgeScore,
   LeaderboardEntry,
+  PeerBallot,
+  Project,
   ProjectChecks,
   RubricCriterion,
 } from "./types";
@@ -75,6 +77,28 @@ function rank(
   });
 }
 
+/** What each place on a ballot is worth, from first to last: 3, 2, 1. */
+export function placePoints(
+  event: Pick<EventConfig, "peerVoteLimit" | "peerVotePoints">,
+): number[] {
+  return Array.from(
+    { length: event.peerVoteLimit },
+    (_, i) => (event.peerVoteLimit - i) * event.peerVotePoints,
+  );
+}
+
+/**
+ * A ballot's picks, best first. When a pick leaves the running the ones after it
+ * move up, so nobody's ballot is worth less because a team was disqualified.
+ */
+export function rankedPicks(
+  ballot: Pick<PeerBallot, "projectIds"> | null,
+  projects: Pick<Project, "id" | "vetoed">[],
+): string[] {
+  const votable = new Set(projects.filter((p) => !p.vetoed).map((p) => p.id));
+  return (ballot?.projectIds ?? []).filter((id) => votable.has(id));
+}
+
 /** Two independent rankings: judges' rubric, and Public's Choice. */
 export function buildResults(snapshot: EventSnapshot): {
   judges: LeaderboardEntry[];
@@ -84,13 +108,24 @@ export function buildResults(snapshot: EventSnapshot): {
   const ballots = countedBallots(snapshot);
   const scores = countedScores(snapshot);
 
+  const worth = placePoints(event);
+  const votes = new Map(projects.map((p) => [p.id, { ballots: 0, points: 0 }]));
+  for (const ballot of ballots) {
+    rankedPicks(ballot, projects)
+      .slice(0, worth.length)
+      .forEach((id, place) => {
+        const own = votes.get(id)!;
+        own.ballots += 1;
+        own.points += worth[place];
+      });
+  }
+
   const entries: LeaderboardEntry[] = projects.map((project) => {
     const own = scores.filter((s) => s.projectId === project.id);
     const total = own.reduce(
       (sum, s) => sum + computeJudgeScore(s.scores, event.rubric),
       0,
     );
-    const votes = ballots.filter((b) => b.projectIds.includes(project.id)).length;
     // Someone may have scored without an assignment (an organizer): count them.
     const judges = new Set([
       ...assignments.filter((a) => a.projectId === project.id).map((a) => a.judgeId),
@@ -103,8 +138,8 @@ export function buildResults(snapshot: EventSnapshot): {
       judgeScore: own.length ? roundScore(total / own.length) : 0,
       judgesCompleted: own.length,
       judgesAssigned: judges.size,
-      peerVotes: votes,
-      peerPoints: votes * event.peerVotePoints,
+      peerVotes: votes.get(project.id)!.ballots,
+      peerPoints: votes.get(project.id)!.points,
       disqualified: project.vetoed,
     };
   });

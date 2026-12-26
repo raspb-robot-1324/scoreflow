@@ -303,6 +303,26 @@ export function describeRules(index: number) {
           publicChoice.map((e) => [e.projectId, e.peerVotes]),
         );
         expect(votes).toEqual({ [a]: 20, [b]: 40, [c]: 40, [d]: 20 });
+        const points = Object.fromEntries(
+          publicChoice.map((e) => [e.projectId, e.peerPoints]),
+        );
+        expect(points).toEqual({ [a]: 60, [b]: 100, [c]: 60, [d]: 20 });
+      });
+
+      it("keeps the order, and counts a new order", async () => {
+        const [a, b, c] = ids(await projects(3));
+        await phase("voting");
+        const voter = await person(store, "voter", event.id);
+        const points = async () => {
+          const { publicChoice } = buildResults((await store.getSnapshot(event.id))!);
+          return [a, b, c].map((id) => publicChoice.find((e) => e.projectId === id)?.peerPoints);
+        };
+        await castBallot(voter, [c, a, b]);
+        expect((await store.getBallot(voter.id, event.id))?.projectIds).toEqual([c, a, b]);
+        expect(await points()).toEqual([2, 1, 3]);
+        await castBallot(voter, [b, a, c]);
+        expect((await store.getBallot(voter.id, event.id))?.projectIds).toEqual([b, a, c]);
+        expect(await points()).toEqual([2, 3, 1]);
       });
 
       it("checks every rule", async () => {

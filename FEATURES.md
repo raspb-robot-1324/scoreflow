@@ -6,7 +6,7 @@
 |---|---|---|
 | **Anyone** | Projects | |
 | **Presenter** | Their project, projects | Writes the project page with up to 3 teammates |
-| **Public** | Ballot, projects | Picks their favourites (3 by default) |
+| **Public** | Ballot, projects | Ranks their favourites (3 by default) |
 | **Judge** | Their tables, projects, results | Scores with the event's rubric |
 | **Organizer** | Everything | Runs the event, and can score too |
 
@@ -35,9 +35,10 @@ themselves.
 
 ## Voting and scoring
 
-- Every pick counts the same. A ballot can change until voting closes.
+- A ballot is a top 3: 3 points for the 1st choice, 2 for the 2nd, 1 for the 3rd.
+  Points add up across ballots. A ballot can change until voting closes.
 - If a pick is disqualified, the voter is told and can replace it. Their other
-  picks still count.
+  picks move up and still count.
 - Judges tap a number per criterion. No default score: a sheet can't be saved
   half done. Unsaved scores survive a reload.
 - Two separate rankings: judges, and Public's Choice. Ties are shown as ties.

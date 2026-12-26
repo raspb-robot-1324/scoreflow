@@ -2,9 +2,11 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { useI18n } from "@/lib/i18n/client";
 import { errorMessage, useAction } from "@/lib/use-action";
+import { forgetDraft } from "@/lib/use-autosave";
 import { Confirm } from "../ui/confirm";
 import { CopyButton } from "../ui/copy-button";
 import { TextField } from "../ui/field";
@@ -70,27 +72,43 @@ function StartForm({ action }: { action: "create" | "join" }) {
 }
 
 export function TeamWindow({
+  project,
   members,
+  owner,
   me,
-  joinCode,
-  canLeave,
 }: {
+  project: { id: string; name: string; joinCode: string };
   members: { id: string; name: string }[];
+  owner?: string;
   me: string;
-  joinCode: string;
-  canLeave: boolean;
 }) {
   const { t } = useI18n();
   const router = useRouter();
   const [, run] = useAction();
   const seats = MAX_TEAM_SIZE - members.length;
+  const others = members.filter((member) => member.id !== me);
+
+  /** Shows the team as it is now, whether or not this worked. */
+  const change = (body: Record<string, unknown>, done?: () => void) =>
+    run(async () => {
+      try {
+        await api("POST", "/api/team", body);
+        done?.();
+      } finally {
+        router.refresh();
+      }
+    });
+
   return (
     <Window title={t("field.team")}>
       <ul className="sheet rows">
         {members.map((member) => (
           <li key={member.id} className="px-3 py-2 font-semibold leading-snug">
             {member.name}
-            {member.id === me && <span className="font-normal text-dim"> {t("team.you")}</span>}
+            <span className="font-normal text-dim">
+              {member.id === me && ` ${t("team.you")}`}
+              {member.id === owner && others.length > 0 && ` · ${t("team.owner")}`}
+            </span>
           </li>
         ))}
       </ul>
@@ -98,31 +116,49 @@ export function TeamWindow({
         <>
           <p className="mb-2 mt-4 leading-snug">{t.count("team.invite", seats)}</p>
           <div className="flex items-center justify-between gap-3">
-            <code className="font-px text-[31px] leading-none">{joinCode}</code>
-            <CopyButton text={joinCode} label={t("team.copyCode")} />
+            <code className="font-px text-[31px] leading-none">{project.joinCode}</code>
+            <CopyButton text={project.joinCode} label={t("team.copyCode")} />
           </div>
         </>
       )}
-      {canLeave && (
-        <Confirm
-          trigger={
-            <button type="button" className="mt-4 block text-[16px] underline">
-              {t("team.leave.open")}
-            </button>
-          }
-          title={t("team.leave.title")}
-          action={members.length === 1 ? t("team.leave.delete") : t("team.leave.submit")}
-          danger
-          onConfirm={() =>
-            run(async () => {
-              await api("POST", "/api/team", { action: "leave" });
-              router.refresh();
-            })
-          }
-        >
-          <p>{t(members.length === 1 ? "team.leave.last" : "team.leave.text")}</p>
-        </Confirm>
-      )}
+      <div className="mt-5 grid gap-2.5">
+        {others.length > 0 && (
+          <Confirm
+            trigger={
+              <button type="button" className="btn btn-alt btn-sm">
+                {t("team.leave.open")}
+              </button>
+            }
+            title={t("team.leave.title")}
+            action={t("team.leave.submit")}
+            danger
+            onConfirm={() => change({ action: "leave" })}
+          >
+            <p>{t("team.leave.text")}</p>
+            {owner === me && <p>{t("team.leave.owner", { name: others[0].name })}</p>}
+          </Confirm>
+        )}
+        {owner === me && (
+          <Confirm
+            trigger={
+              <button type="button" className="btn btn-alt btn-sm text-stop">
+                {t("team.delete.open")}
+              </button>
+            }
+            title={t("delete.title", { name: project.name })}
+            action={t("delete.submit")}
+            danger
+            onConfirm={() =>
+              change({ action: "delete", projectId: project.id, teamSize: members.length }, () => {
+                forgetDraft(project.id);
+                toast.success(t("delete.done"));
+              })
+            }
+          >
+            <p>{t.count("team.delete.text", members.length)}</p>
+          </Confirm>
+        )}
+      </div>
     </Window>
   );
 }

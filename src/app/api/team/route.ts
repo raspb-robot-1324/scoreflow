@@ -2,7 +2,7 @@ import { requireWriter } from "@/lib/auth";
 import { readBody, route } from "@/lib/http";
 import { limitAttempts } from "@/lib/rate-limit";
 import { teamSchema } from "@/lib/schemas";
-import { createTeam, joinTeam, leaveTeam } from "@/lib/services/membership";
+import { createTeam, deleteTeamProject, joinTeam, leaveTeam } from "@/lib/services/membership";
 
 export const POST = route(async (request) => {
   const user = await requireWriter();
@@ -15,5 +15,7 @@ export const POST = route(async (request) => {
       return { projectId: (await joinTeam(user, body.code)).id };
     case "leave":
       return leaveTeam(user);
+    case "delete":
+      return deleteTeamProject(user, body.projectId, body.teamSize);
   }
 });

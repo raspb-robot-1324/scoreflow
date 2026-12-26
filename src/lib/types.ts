@@ -62,6 +62,8 @@ export interface User {
 export interface Project {
   id: string;
   eventId: string;
+  /** Who created it. See `ownerOf`: they may have left the team since. */
+  ownerId?: string;
   name: string;
   tagline: string;
   description: string;

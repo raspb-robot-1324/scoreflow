@@ -49,6 +49,7 @@ export const teamSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("create"), name: required(80) }),
   z.object({ action: z.literal("join"), code }),
   z.object({ action: z.literal("leave") }),
+  z.object({ action: z.literal("delete"), projectId: id, teamSize: z.number().int() }),
 ]);
 
 const editable = z.strictObject({

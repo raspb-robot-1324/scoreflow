@@ -34,7 +34,10 @@ const EVENT_COLUMNS: Record<keyof EventConfig, string> = {
   updatedAt: "updated_at",
 };
 
-const PROJECT_COLUMNS: Record<keyof Project, string> = {
+/** `ownerId` lives in the old `member_ids` list, which always began with the creator. */
+type ProjectRow = Omit<Project, "ownerId">;
+
+const PROJECT_COLUMNS: Record<keyof ProjectRow, string> = {
   id: "id",
   eventId: "event_id",
   name: "name",
@@ -131,6 +134,7 @@ function toProject(row: Row): Project {
   return {
     id: text(row.id),
     eventId: text(row.event_id),
+    ownerId: list(row.member_ids)[0],
     name: text(row.name),
     tagline: text(row.tagline),
     description: text(row.description),
@@ -412,14 +416,14 @@ export function createSupabaseStore(
       run(
         "insertProject",
         sb.from("projects").insert({
-          ...toRow<Project>(project, PROJECT_COLUMNS),
-          // Legacy column, no longer read: profiles.project_id is the truth.
-          member_ids: [],
+          ...toRow<ProjectRow>(project, PROJECT_COLUMNS),
+          // Only the creator: who is on the team is in profiles.project_id.
+          member_ids: project.ownerId ? [project.ownerId] : [],
         }),
       ),
     updateProject(id, patch: ProjectPatch, options) {
       const row: Row = {
-        ...toRow<Project>(patch, PROJECT_COLUMNS),
+        ...toRow<ProjectRow>(patch, PROJECT_COLUMNS),
         updated_at: now(options?.ifUpdatedAt),
       };
       if (patch.imageUrls) row.image_url = null;
@@ -437,6 +441,13 @@ export function createSupabaseStore(
       await run("deleteProject", sb.from("judge_scores").delete().eq("project_id", id));
       await run("deleteProject", sb.from("judge_assignments").delete().eq("project_id", id));
       await run("deleteProject", sb.from("projects").delete().eq("id", id));
+      // Photos last, so no page ever points at a missing one. If this fails the
+      // project is still gone; only unreachable files are left behind.
+      const bucket = sb.storage.from("project-images");
+      const { data: files, error } = await bucket.list(id, { limit: 1000 });
+      const paths = (files ?? []).map((file) => `${id}/${file.name}`);
+      const failure = error ?? (paths.length > 0 ? (await bucket.remove(paths)).error : null);
+      if (failure) console.error(`[store] deleteProject photos: ${failure.message}`);
     },
 
     getBallot: (voterId, eventId) =>

@@ -23,6 +23,7 @@ import {
   createTeam,
   joinTeam,
   joinTrack,
+  deleteTeamProject,
   leaveTeam,
   previewCode,
   register,
@@ -193,15 +194,73 @@ export function describeRules(index: number) {
         expect((await joinTeam(friend, typed)).id).toBe(project.id);
       });
 
-      it("deletes the project only when the last person leaves", async () => {
-        const [a, b] = await together(2, () =>
-          person(store, "participant", event.id),
-        );
-        const project = await createTeam(a, "Team");
-        await joinTeam(b, project.joinCode);
-        expect(await leaveTeam(await fresh(a))).toEqual({ deleted: false });
-        expect(await leaveTeam(await fresh(b))).toEqual({ deleted: true });
-        expect(await store.getProject(project.id)).toBeNull();
+      describe("deleting a project", () => {
+        let project: Project;
+        let owner: User;
+        let friend: User;
+        const remove = async (who: User, teamSize: number, id = project.id) =>
+          errorCode(deleteTeamProject(await fresh(who), id, teamSize));
+        beforeEach(async () => {
+          // The friend signed up first: owning a project isn't about that.
+          friend = await person(store, "participant", event.id);
+          owner = await person(store, "participant", event.id);
+          project = await createTeam(owner, "Team");
+          await joinTeam(friend, project.joinCode);
+        });
+
+        it("is for its owner only", async () => {
+          const stranger = await person(store, "participant", event.id);
+          await createTeam(stranger, "Another");
+          expect((await store.getProject(project.id))?.ownerId).toBe(owner.id);
+          expect(await remove(friend, 2)).toBe("OWNER_ONLY");
+          expect(await remove(stranger, 2)).toBe("OWNER_ONLY");
+          expect(await remove(await person(store, "voter", event.id), 2)).toBe("PRESENTERS_ONLY");
+          expect(await remove(owner, 2)).toBe("OK");
+          expect(await store.getProject(project.id)).toBeNull();
+          expect(await remove(owner, 2)).toBe("PROJECT_NOT_FOUND");
+          // Everyone can start again.
+          expect(await errorCode(createTeam(await fresh(owner), "Second try"))).toBe("OK");
+          expect(await errorCode(createTeam(await fresh(friend), "My own"))).toBe("OK");
+          expect(await store.listProjects(event.id)).toHaveLength(3);
+        });
+
+        it("stops when the team isn't the one they were shown", async () => {
+          expect(await remove(owner, 1)).toBe("TEAM_CHANGED");
+          expect(await store.getProject(project.id)).not.toBeNull();
+        });
+
+        it("stops once submissions close", async () => {
+          await phase("voting");
+          expect(await remove(owner, 2)).toBe("SUBMISSIONS_CLOSED");
+          expect(await store.getProject(project.id)).not.toBeNull();
+        });
+
+        it("passes to a teammate when the owner leaves", async () => {
+          await leaveTeam(await fresh(owner));
+          expect(await remove(owner, 1)).toBe("OWNER_ONLY");
+          expect(await remove(friend, 1)).toBe("OK");
+        });
+
+        it("never happens by leaving", async () => {
+          await leaveTeam(await fresh(friend));
+          // Their page may still show the teammate who just left.
+          expect(await errorCode(leaveTeam(await fresh(owner)))).toBe("TEAM_CHANGED");
+          expect(await store.getProject(project.id)).not.toBeNull();
+          expect((await fresh(owner)).projectId).toBe(project.id);
+        });
+
+        it("stays deleted while teammates are saving", async () => {
+          const [writer, boss] = [await fresh(friend), await fresh(owner)];
+          const results = await Promise.all([
+            ...Array.from({ length: 5 }, (_, i) =>
+              errorCode(saveFields(writer, project.id, { tagline: `Draft ${i}` }, {})),
+            ),
+            errorCode(deleteTeamProject(boss, project.id, 2)),
+          ]);
+          expect(results.at(-1)).toBe("OK");
+          for (const result of results) expect(["OK", "PROJECT_NOT_FOUND"]).toContain(result);
+          expect(await store.getProject(project.id)).toBeNull();
+        });
       });
     });
 

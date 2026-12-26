@@ -128,6 +128,38 @@ it.each(["mine", "theirs"] as const)("a real clash is still caught, and %s wins 
   expect((await page()).description).toBe(choice === "mine" ? "From B" : "From A");
 });
 
+it("stops, and keeps nothing, when the project is deleted meanwhile", async () => {
+  const kept = device();
+  const send = vi.fn(server);
+  const draft = new ProjectDraft(await page(), send, () => kept);
+  const key = `bhx-draft:${user.projectId}`;
+  draft.attach();
+  draft.edit("description", "Still writing");
+  expect(kept.getItem(key)).not.toBeNull();
+  await store.deleteProject(user.projectId!);
+  await settle();
+  expect(draft.getSnapshot().status).toBe("gone");
+  draft.edit("description", "And more");
+  draft.detach();
+  await settle();
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(draft.hasUnsaved()).toBe(false);
+  expect(kept.getItem(key)).toBeNull();
+});
+
+it("doesn't save on the way out after its owner deleted it", async () => {
+  const kept = device();
+  const send = vi.fn(server);
+  const draft = new ProjectDraft(await page(), send, () => kept);
+  draft.attach();
+  draft.edit("description", "Typed just before deleting");
+  draft.discard();
+  draft.detach();
+  await settle();
+  expect(send).not.toHaveBeenCalled();
+  expect(kept.getItem(`bhx-draft:${user.projectId}`)).toBeNull();
+});
+
 it("typing works again when an organizer reopens submissions", async () => {
   const draft = new ProjectDraft(await page(), slow(50), device);
   draft.attach();

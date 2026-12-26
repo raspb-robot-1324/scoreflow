@@ -173,6 +173,13 @@ async function rehearse() {
     }),
   );
   await presenters[1].refused("EDIT_CONFLICT", "PATCH", `/api/projects/${projects[0]}`, { changes: { tagline: "Mine" }, base: { tagline: "" } });
+  await presenters[1].refused("OWNER_ONLY", "POST", "/api/team", { action: "delete", projectId: projects[0], teamSize: 4 });
+  await presenters[0].refused("TEAM_CHANGED", "POST", "/api/team", { action: "delete", projectId: projects[0], teamSize: 3 });
+  const { projectId: mistake } = (await late.do("POST", "/api/team", { action: "create", name: "Oops" })).json;
+  check("the owner sees the delete button", (await late.page("/submit")).visible.includes("Delete this project"));
+  check("a teammate doesn't", !(await presenters[1].page("/submit")).visible.includes("Delete this project"));
+  await late.do("POST", "/api/team", { action: "delete", projectId: mistake, teamSize: 1 });
+  check("a deleted project is gone", (await late.page("/submit")).visible.includes("Start a project") && !(await alex.page("/admin?tab=projects")).text.includes(mistake));
   await presenters[4].refused("FORBIDDEN", "PATCH", `/api/projects/${projects[0]}`, { changes: { tagline: "Hijack" }, base: { tagline: "" } });
   const png = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
   const images = await Promise.all(range(4).map((s) => presenters[s].do("POST", `/api/projects/${projects[0]}/images`, png)));
@@ -181,6 +188,17 @@ async function rehearse() {
 
   step("Organizers number the tables, share out judges and open voting");
   await admin({ action: "numberBooths" });
+  // A judge's project can be taken away and given back by hand.
+  {
+    const total = async () => [...(await alex.page("/admin?tab=judges")).text.matchAll(/\\"assigned\\":\[([^\]]*)\]/g)].flatMap((m) => m[1].split(",").filter(Boolean)).length;
+    await admin({ action: "distributeJudges", perProject: 1 });
+    const judgesTab = (await alex.page("/admin?tab=judges")).text;
+    const [, judgeId, projectId] = /\\"id\\":\\"([^\\]+)\\",\\"name\\":\\"[^\\]*\\",\\"organizer\\":false,\\"assigned\\":\[\\"([^\\]+)\\"/.exec(judgesTab);
+    await admin({ action: "unassignJudge", judgeId, projectId });
+    check("a project can be taken off a judge", (await total()) === TEAMS - 1, await total());
+    await admin({ action: "assignJudge", judgeId, projectId });
+    check("and given back", (await total()) === TEAMS, await total());
+  }
   // Organizers change their mind: the number they pick last is the one that counts.
   for (const perProject of [4, 1, 3]) {
     const { json } = await admin({ action: "distributeJudges", perProject });
@@ -190,6 +208,7 @@ async function rehearse() {
   }
   await voters[0].refused("VOTING_CLOSED", "PUT", "/api/votes", { projectIds: projects.slice(0, 3) });
   await admin({ action: "setPhase", phase: "voting" });
+  await presenters[0].refused("SUBMISSIONS_CLOSED", "POST", "/api/team", { action: "delete", projectId: projects[0], teamSize: 4 });
   await presenters[0].refused("SUBMISSIONS_CLOSED", "PATCH", `/api/projects/${projects[0]}`, { changes: { tagline: "Too late" }, base: { tagline: written(0, 0) } });
   check("presenters see their table", /\n\s*1\s*\n/.test((await presenters[0].page("/submit")).visible));
 

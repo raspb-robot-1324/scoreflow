@@ -8,6 +8,7 @@ import { StartWindows, TeamWindow } from "@/components/team/team-windows";
 import { Window } from "@/components/ui/window";
 import { getTranslator } from "@/lib/i18n/server";
 import { getStore } from "@/lib/store";
+import { ownerOf } from "@/lib/team";
 import { requireViewer } from "@/lib/viewer";
 import { editorProject } from "@/lib/views";
 
@@ -53,10 +54,10 @@ export default async function MyProjectPage() {
           sideFirst={members.length === 1}
           side={
             <TeamWindow
+              project={{ id: project.id, name: project.name, joinCode: project.joinCode }}
               members={members.map(({ id, name }) => ({ id, name }))}
+              owner={ownerOf(project, members)?.id}
               me={user.id}
-              joinCode={project.joinCode}
-              canLeave
             />
           }
         />

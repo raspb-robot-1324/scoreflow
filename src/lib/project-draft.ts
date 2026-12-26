@@ -9,7 +9,7 @@ import {
 } from "./project-fields";
 import type { EditorProject } from "./views";
 
-export type SaveStatus = "saved" | "saving" | "offline" | "closed" | "failed";
+export type SaveStatus = "saved" | "saving" | "offline" | "closed" | "gone" | "failed";
 export type Values = Partial<EditableFields>;
 /** The changed fields, and what the server had when this person changed them. */
 export type Save = { changes: Values; base: Values };
@@ -44,6 +44,7 @@ export class ProjectDraft {
   private unanswered: Save | null = null;
   private sending = false;
   private closed = false;
+  private gone = false;
   private open = false;
   private restored = false;
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -81,7 +82,7 @@ export class ProjectDraft {
 
   /** Whether closing the tab now would leave something behind. */
   hasUnsaved(): boolean {
-    if (this.closed) return false;
+    if (this.closed || this.gone) return false;
     const { values } = this.snapshot;
     return (
       this.unanswered !== null ||
@@ -107,10 +108,17 @@ export class ProjectDraft {
     const { values, status } = this.snapshot;
     this.show({
       values: { ...values, [field]: value },
-      status: this.closed || status === "offline" ? status : "saving",
+      status: this.closed || this.gone || status === "offline" ? status : "saving",
     });
     this.keep();
     if (!this.closed) this.saveIn(TYPING_PAUSE_MS);
+  }
+
+  /** The project was deleted: there is nothing left to save, or to keep here. */
+  discard() {
+    this.gone = true;
+    clearTimeout(this.timer);
+    this.keep();
   }
 
   resolve(field: FieldName, choice: "mine" | "theirs") {
@@ -155,7 +163,7 @@ export class ProjectDraft {
 
   save = async (): Promise<void> => {
     clearTimeout(this.timer);
-    if (this.sending || this.closed) return;
+    if (this.sending || this.closed || this.gone) return;
     const save = this.unanswered ?? this.nextSave();
     if (!save) {
       this.show({ status: "saved" });
@@ -188,6 +196,9 @@ export class ProjectDraft {
         } else if (code === "SUBMISSIONS_CLOSED") {
           this.closed = true;
           this.show({ status: "closed" });
+        } else if (code === "PROJECT_NOT_FOUND") {
+          this.discard();
+          this.show({ status: "gone" });
         } else {
           this.show({ status: "failed" });
         }
@@ -218,7 +229,7 @@ export class ProjectDraft {
   private keep() {
     const changed = this.changedFields();
     try {
-      if (changed.length === 0 && !this.unanswered) this.storage().removeItem(this.key);
+      if (this.gone || (changed.length === 0 && !this.unanswered)) this.storage().removeItem(this.key);
       else {
         this.storage().setItem(
           this.key,

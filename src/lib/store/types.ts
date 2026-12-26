@@ -17,7 +17,7 @@ export type NewAccount = {
   eventId?: string;
 };
 
-export type ProjectPatch = Partial<Omit<Project, "id" | "eventId" | "createdAt">>;
+export type ProjectPatch = Partial<Omit<Project, "id" | "eventId" | "ownerId" | "createdAt">>;
 export type EventPatch = Partial<Omit<EventConfig, "id" | "createdAt">>;
 export type UserPatch = {
   name?: string;

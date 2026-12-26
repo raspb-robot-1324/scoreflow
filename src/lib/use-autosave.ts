@@ -2,7 +2,9 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { toast } from "sonner";
 import { api } from "./api";
+import { useI18n } from "./i18n/client";
 import { ProjectDraft } from "./project-draft";
 import type { EditorProject } from "./views";
 
@@ -26,9 +28,16 @@ function draftOf(project: EditorProject): ProjectDraft {
   return draft;
 }
 
+/** After deleting the project, so the editor doesn't try to save it on its way out. */
+export function forgetDraft(projectId: string) {
+  drafts.get(projectId)?.discard();
+  drafts.delete(projectId);
+}
+
 /** Connects the editor on screen to the project's draft. */
 export function useAutosave(project: EditorProject) {
   const router = useRouter();
+  const { t } = useI18n();
   const [returning] = useState(() => drafts.has(project.id));
   const [draft] = useState(() => draftOf(project));
   const { values, conflicts, status } = useSyncExternalStore(
@@ -61,6 +70,13 @@ export function useAutosave(project: EditorProject) {
 
   // The page was refreshed in the background: a teammate may have saved.
   useEffect(() => draft.receive(project), [draft, project]);
+
+  // Someone else deleted it while this person was writing.
+  useEffect(() => {
+    if (status !== "gone") return;
+    toast.info(t("save.gone.long"));
+    router.refresh();
+  }, [status, router, t]);
 
   // Back from another page: photos and teammates' text may be out of date.
   useEffect(() => {

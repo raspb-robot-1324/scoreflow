@@ -29,6 +29,8 @@ themselves.
 
 - Saves while you type. Teammates can edit together; if two people change the
   same field, the app shows both versions and asks which to keep.
+- Whoever creates the project owns it, and can delete it while pages are open. If
+  they leave the team, a teammate becomes the owner.
 - Up to 6 photos, made smaller on the phone before sending.
 - A checklist of what's missing.
 - GitHub, website and automated-test checks, for judges and organizers only.

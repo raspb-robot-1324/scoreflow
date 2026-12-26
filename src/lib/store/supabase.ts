@@ -395,6 +395,14 @@ export function createSupabaseStore(
         throw new AppError("UNAVAILABLE");
       }
     },
+    async deleteAccount(userId) {
+      // The database removes the profile, votes, scores and assignments with it.
+      const { error } = await sb.auth.admin.deleteUser(userId);
+      if (error && error.code !== "user_not_found") {
+        console.error(`[store] deleteAccount: ${error.code} ${error.message}`);
+        throw new AppError("UNAVAILABLE");
+      }
+    },
 
     listProjects: (eventId) =>
       all("listProjects", "projects", "event_id", [eventId], ["created_at", "id"], toProject),

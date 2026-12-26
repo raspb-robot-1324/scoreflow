@@ -145,5 +145,6 @@ export const adminSchema = z.discriminatedUnion("action", [
   }),
   z.object({ action: z.literal("removeFromTeam"), userId: id }),
   z.object({ action: z.literal("resetPassword"), userId: id }),
+  z.object({ action: z.literal("removePerson"), userId: id }),
 ]);
 export type AdminAction = z.input<typeof adminSchema>;

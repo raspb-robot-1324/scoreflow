@@ -60,5 +60,7 @@ export const POST = route(async (request) => {
       return organizer.removeFromTeam(eventId, body.userId);
     case "resetPassword":
       return organizer.resetPassword(eventId, body.userId);
+    case "removePerson":
+      return organizer.removePerson(user, eventId, body.userId);
   }
 });

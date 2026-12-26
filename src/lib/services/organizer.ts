@@ -291,6 +291,13 @@ export async function removeFromTeam(eventId: string, userId: string) {
   }
 }
 
+/** Deletes the account. Their project stays, even with nobody left on it. */
+export async function removePerson(organizer: User, eventId: string, userId: string) {
+  if (userId === organizer.id) throw new AppError("OWN_ACCOUNT");
+  await requirePerson(eventId, userId);
+  await (await getStore()).deleteAccount(userId);
+}
+
 /** For people who forgot theirs: shown once to the organizer, never stored. */
 export async function resetPassword(eventId: string, userId: string) {
   await requirePerson(eventId, userId);

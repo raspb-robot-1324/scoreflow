@@ -283,12 +283,32 @@ async function rehearse() {
 
   step("A wrong role and a forgotten password get fixed");
   const people = (await alex.page("/admin?tab=people")).text;
-  const idOf = (email) => new RegExp(`\\\\"id\\\\":\\\\"([^\\\\]+)\\\\",\\\\"name\\\\":\\\\"[^\\\\]+\\\\",\\\\"email\\\\":\\\\"${email}`).exec(people)?.[1];
+  const idOf = (email, list = people) => new RegExp(`\\\\"id\\\\":\\\\"([^\\\\]+)\\\\",\\\\"name\\\\":\\\\"[^\\\\]+\\\\",\\\\"email\\\\":\\\\"${email}`).exec(list)?.[1];
   const lateId = idOf("latecomer@example.com");
   await admin({ action: "setRole", userId: lateId, role: "voter" });
   await late.do("PUT", "/api/votes", { projectIds: projects.slice(5, 8) });
   const { password } = (await admin({ action: "resetPassword", userId: lateId })).json;
   await new Person("Latecomer, new password").do("POST", "/api/auth/login", { email: "latecomer@example.com", password });
+
+  step("People get removed from the website");
+  const removed = ["voter", "judge", "admin"];
+  const gone = await Promise.all(removed.map((role) => signUp(`Removed ${role}`, codes[role], 460)));
+  const listed = (await alex.page("/admin?tab=people")).text;
+  const ids = removed.map((role) => idOf(`removed-${role}@example.com`, listed));
+  const judged = async () => (await table()).find((row) => row.project === "Project 1");
+  const scoreBefore = JSON.stringify(await judged());
+  await admin({ action: "assignJudge", judgeId: ids[1], projectId: projects[1] });
+  await gone[1].do("PUT", "/api/scores", { projectId: projects[1], scores: Object.fromEntries(rubric.map((id) => [id, 1])), notes: "" });
+  check("their score counted", JSON.stringify(await judged()) !== scoreBefore);
+  await gone[0].do("PUT", "/api/votes", { projectIds: projects.slice(1, 4) });
+  await gone[0].refused("ORGANIZERS_ONLY", "POST", "/api/admin", { action: "removePerson", userId: ids[1] });
+  for (const [i, role] of removed.entries()) {
+    await admin({ action: "removePerson", userId: ids[i] });
+    await gone[i].refused("SIGN_IN_REQUIRED", "PUT", "/api/votes", { projectIds: projects.slice(1, 4) });
+    await new Person(role).refused("BAD_CREDENTIALS", "POST", "/api/auth/login", { email: `removed-${role}@example.com`, password: PASSWORD });
+  }
+  check("their vote and score are gone", JSON.stringify(await judged()) === scoreBefore, JSON.stringify(await judged()));
+  check("they're off the list", !(await alex.page("/admin?tab=people")).text.includes("removed-"));
 
   step("Every page opens for everyone, in both languages");
   const visits = [

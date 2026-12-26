@@ -58,6 +58,8 @@ export interface Store {
   /** Returns the user id. Throws BAD_CREDENTIALS or TOO_MANY_ATTEMPTS. */
   verifyPassword(email: string, password: string): Promise<string>;
   setPassword(userId: string, password: string): Promise<void>;
+  /** For good, with their votes, scores and assignments. No-op if already gone. */
+  deleteAccount(userId: string): Promise<void>;
 
   listProjects(eventId: string): Promise<Project[]>;
   getProject(id: string): Promise<Project | null>;

@@ -11,7 +11,18 @@ import { Window } from "../ui/window";
 import { Row } from "./row";
 import { useAdmin } from "./use-admin";
 
-export type AdminPerson = { id: string; name: string; email: string; role: Role; project?: string };
+export type AdminPerson = {
+  id: string;
+  name: string;
+  email: string;
+  role: Role;
+  project?: string;
+  teammates: number;
+  /** What disappears with the account. */
+  scored: number;
+  assigned: number;
+  voted: boolean;
+};
 
 const ROLES = ["participant", "voter", "judge", "admin"] as const;
 const FILTERS = ["all", ...ROLES, "teamless"] as const;
@@ -164,6 +175,32 @@ function PersonRow({ person, isMe }: { person: AdminPerson; isMe: boolean }) {
             onConfirm={() => act({ action: "removeFromTeam", userId: person.id })}
           >
             <p>{t("people.leaveText", { name: person.name, project: person.project })}</p>
+          </Confirm>
+        )}
+        {!isMe && (
+          <Confirm
+            trigger={
+              <button type="button" className="btn btn-alt btn-sm text-stop">
+                {t("people.remove")}
+              </button>
+            }
+            title={t("people.removeTitle", { name: person.name })}
+            action={t("people.removeSubmit")}
+            danger
+            onConfirm={() =>
+              act({ action: "removePerson", userId: person.id }, t("people.removed", { name: person.name }))
+            }
+          >
+            <p>{t("people.removeText")}</p>
+            {person.project && (
+              <p>
+                {t(person.teammates > 0 ? "people.removeTeam" : "people.removeAlone", { project: person.project })}
+              </p>
+            )}
+            {person.voted && <p>{t("people.removeVote")}</p>}
+            {person.scored > 0 && <p>{t.count("people.removeScores", person.scored)}</p>}
+            {person.assigned > 0 && <p>{t("people.removeJudge")}</p>}
+            <p>{t("people.removeBack")}</p>
           </Confirm>
         )}
         {pending && <span className="self-center">{t("common.working")}</span>}

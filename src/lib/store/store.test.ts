@@ -161,6 +161,10 @@ describe.each(STORES)("%s", (_name, create) => {
     expect(await store.verifyPassword(account.email, "second password")).toBe(
       user.id,
     );
+    await store.deleteAccount(user.id);
+    await store.deleteAccount(user.id);
+    await expect(store.verifyPassword(account.email, "second password")).rejects.toThrow("BAD_CREDENTIALS");
+    expect((await store.createAccount(account)).id).not.toBe(user.id);
   });
 
   it("reads every page of a long list", async () => {

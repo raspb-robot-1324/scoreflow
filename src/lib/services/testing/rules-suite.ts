@@ -1,0 +1,459 @@
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import { buildResults } from "../../scoring";
+import { setStoreForTests, type Store } from "../../store";
+import {
+  eventFixture,
+  fullScores,
+  person,
+  projectFixture,
+  STORES,
+  together,
+} from "../../store/testing/fixtures";
+import type { EventConfig, EventPhase, Project, User } from "../../types";
+import { saveScore } from "../judging";
+import {
+  createTeam,
+  joinTeam,
+  joinTrack,
+  leaveTeam,
+  previewCode,
+  register,
+} from "../membership";
+import * as organizer from "../organizer";
+import { addImage, saveFields } from "../projects";
+import { castBallot } from "../voting";
+
+const errorCode = (work: Promise<unknown>) =>
+  work.then(
+    () => "OK",
+    (error: Error) => error.message,
+  );
+
+/** The event's rules, run against one store. Each store has its own test file so
+ *  they run side by side. */
+export function describeRules(index: number) {
+  const [name, create] = STORES[index];
+  describe(name, () => {
+    let store: Store;
+    let event: EventConfig;
+
+    beforeAll(async () => {
+      store = await create();
+      setStoreForTests(store);
+    });
+    afterAll(() => setStoreForTests(null));
+    beforeEach(async () => {
+      event = eventFixture();
+      await store.insertEvent(event);
+    });
+
+    const phase = (next: EventPhase) => organizer.setPhase(event.id, next);
+    const fresh = async (user: User) => (await store.getUser(user.id))!;
+    const projects = (count: number, overrides: Partial<Project> = {}) =>
+      together(count, async () => {
+        const project = projectFixture(event.id, overrides);
+        await store.insertProject(project);
+        return project;
+      });
+    const ids = (list: Project[]) => list.map((p) => p.id);
+
+    describe("events", () => {
+      it("lets a practice run share the real event's name", async () => {
+        const admin = await person(store, "admin", event.id);
+        const name = `Rehearsal ${event.id.slice(-6)}`;
+        const first = await organizer.createEvent(admin, { name });
+        const second = await organizer.createEvent(admin, { name });
+        expect(second.slug).toBe(`${first.slug}-2`);
+        await organizer.updateEventDetails(second.id, { name, peerVoteLimit: 2 });
+        await organizer.updateEventDetails(event.id, { name, peerVoteLimit: 3 });
+        const slugs = (await store.listEvents()).map((e) => e.slug);
+        expect(new Set(slugs).size).toBe(slugs.length);
+      });
+    });
+
+    describe("codes", () => {
+      it("puts each person in the track their code is for", async () => {
+        const typed = ` ${event.judgeInviteCode.toLowerCase()} `;
+        expect((await previewCode(typed)).role).toBe("judge");
+        expect(JSON.stringify(await previewCode(typed))).not.toContain(
+          event.organizerJoinCode,
+        );
+
+        const user = await register({
+          name: "J",
+          email: `${event.id}@x.co`,
+          password: "long enough",
+          code: typed,
+        });
+        expect(user).toMatchObject({ role: "judge", eventId: event.id });
+      });
+
+      it("creates no account when the code is wrong", async () => {
+        const input = {
+          name: "X",
+          email: `x-${event.id}@x.co`,
+          password: "long enough",
+        };
+        expect(await errorCode(register({ ...input, code: "HACK-NOPE" }))).toBe(
+          "CODE_INVALID",
+        );
+        expect(await errorCode(register(input))).toBe("OK");
+      });
+
+      it("never accepts an unset organizer code", async () => {
+        await store.updateEvent(event.id, { organizerJoinCode: "" });
+        expect(await errorCode(previewCode(""))).toBe("CODE_INVALID");
+        expect(await errorCode(previewCode("BHX-ORG"))).toBe("CODE_INVALID");
+      });
+
+      it("keeps people in their track, and lets organizers fix a wrong one", async () => {
+        const admin = await person(store, "admin", event.id);
+        const user = await person(store, "voter", event.id);
+        expect(await errorCode(joinTrack(user, event.voterJoinCode))).toBe(
+          "OK",
+        );
+        expect(await errorCode(joinTrack(user, event.judgeInviteCode))).toBe(
+          "ALREADY_IN_TRACK",
+        );
+        await organizer.setRole(admin, event.id, user.id, "unassigned");
+        const joined = await joinTrack(
+          await fresh(user),
+          event.judgeInviteCode,
+        );
+        expect(joined.role).toBe("judge");
+        expect(
+          await errorCode(
+            organizer.setRole(admin, event.id, admin.id, "voter"),
+          ),
+        ).toBe("OWN_ROLE");
+      });
+
+      it("hides accounts from other events, like the check-in desk's", async () => {
+        const admin = await person(store, "admin", event.id);
+        const outsider = await person(store, "unassigned");
+        expect(
+          await errorCode(organizer.resetPassword(event.id, outsider.id)),
+        ).toBe("USER_NOT_FOUND");
+        expect(
+          await errorCode(
+            organizer.setRole(admin, event.id, outsider.id, "voter"),
+          ),
+        ).toBe("USER_NOT_FOUND");
+      });
+    });
+
+    describe("teams", () => {
+      it("never exceeds four people, even when everyone joins at once", async () => {
+        const captain = await person(store, "participant", event.id);
+        const project = await createTeam(captain, "Team");
+        const others = await together(8, () =>
+          person(store, "participant", event.id),
+        );
+        const results = await Promise.all(
+          others.map((user) => errorCode(joinTeam(user, project.joinCode))),
+        );
+        const members = await store.listMembers([project.id]);
+        expect(members.length).toBeLessThanOrEqual(4);
+        expect(results.filter((r) => r === "OK")).toHaveLength(
+          members.length - 1,
+        );
+        expect(new Set(results)).toEqual(
+          new Set(["OK", "TEAM_FULL"].filter((r) => results.includes(r))),
+        );
+      });
+
+      it("creates one team from a double tap", async () => {
+        const user = await person(store, "participant", event.id);
+        const results = await together(3, () =>
+          errorCode(createTeam(user, "Team")),
+        );
+        expect(results.sort()).toEqual([
+          "ALREADY_ON_TEAM",
+          "ALREADY_ON_TEAM",
+          "OK",
+        ]);
+        expect(await store.listProjects(event.id)).toHaveLength(1);
+      });
+
+      it("accepts the code however it is typed", async () => {
+        const project = await createTeam(
+          await person(store, "participant", event.id),
+          "Team",
+        );
+        const typed = project.joinCode.replace("TEAM-", "").toLowerCase();
+        const friend = await person(store, "participant", event.id);
+        expect((await joinTeam(friend, typed)).id).toBe(project.id);
+      });
+
+      it("deletes the project only when the last person leaves", async () => {
+        const [a, b] = await together(2, () =>
+          person(store, "participant", event.id),
+        );
+        const project = await createTeam(a, "Team");
+        await joinTeam(b, project.joinCode);
+        expect(await leaveTeam(await fresh(a))).toEqual({ deleted: false });
+        expect(await leaveTeam(await fresh(b))).toEqual({ deleted: true });
+        expect(await store.getProject(project.id)).toBeNull();
+      });
+    });
+
+    describe("project edits", () => {
+      let project: Project;
+      let user: User;
+      beforeEach(async () => {
+        const created = await person(store, "participant", event.id);
+        project = await createTeam(created, "Team");
+        user = await fresh(created);
+      });
+
+      it("keeps every teammate's simultaneous edits to different fields", async () => {
+        const fields = [
+          "tagline",
+          "description",
+          "inspiration",
+          "challenges",
+        ] as const;
+        await Promise.all(
+          fields.map((field) =>
+            saveFields(
+              user,
+              project.id,
+              { [field]: `new ${field}` },
+              { [field]: "" },
+            ),
+          ),
+        );
+        const saved = (await store.getProject(project.id))!;
+        for (const field of fields) expect(saved[field]).toBe(`new ${field}`);
+      });
+
+      it("asks instead of overwriting when both changed the same field", async () => {
+        await saveFields(
+          user,
+          project.id,
+          { tagline: "mine" },
+          { tagline: "" },
+        );
+        const clash = saveFields(
+          user,
+          project.id,
+          { tagline: "theirs" },
+          { tagline: "" },
+        );
+        await expect(clash).rejects.toMatchObject({
+          code: "EDIT_CONFLICT",
+          details: { current: { tagline: "mine" } },
+        });
+        expect((await store.getProject(project.id))?.tagline).toBe("mine");
+      });
+
+      it("keeps every photo uploaded at the same time, up to six", async () => {
+        const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 0]);
+        const results = await together(7, () =>
+          errorCode(addImage(user, project.id, png)),
+        );
+        expect(
+          results.filter((r) => r === "IMAGE_LIMIT").length,
+        ).toBeGreaterThanOrEqual(1);
+        expect((await store.getProject(project.id))?.imageUrls.length).toBe(
+          results.filter((r) => r === "OK").length,
+        );
+        expect(
+          await errorCode(
+            addImage(user, project.id, new TextEncoder().encode("<svg/>")),
+          ),
+        ).not.toBe("OK");
+      });
+
+      it("stops at the deadline and keeps strangers out", async () => {
+        const stranger = await person(store, "participant", event.id);
+        const save = (who: User) =>
+          errorCode(saveFields(who, project.id, { tagline: "x" }, {}));
+        expect(await save(stranger)).toBe("FORBIDDEN");
+        await phase("voting");
+        expect(await save(user)).toBe("SUBMISSIONS_CLOSED");
+        expect(await save(await person(store, "admin", event.id))).toBe("OK");
+      });
+    });
+
+    describe("voting", () => {
+      it("keeps every ballot when the whole room votes at once", async () => {
+        const [a, b, c, d] = ids(await projects(4));
+        await phase("voting");
+        const voters = await together(40, () =>
+          person(store, "voter", event.id),
+        );
+        await Promise.all(
+          voters.map((voter, i) =>
+            castBallot(voter, i % 2 ? [a, b, c] : [b, c, d]),
+          ),
+        );
+        const { publicChoice } = buildResults(
+          (await store.getSnapshot(event.id))!,
+        );
+        const votes = Object.fromEntries(
+          publicChoice.map((e) => [e.projectId, e.peerVotes]),
+        );
+        expect(votes).toEqual({ [a]: 20, [b]: 40, [c]: 40, [d]: 20 });
+      });
+
+      it("checks every rule", async () => {
+        const list = await projects(4);
+        const [a, b, c, d] = ids(list);
+        const voter = await person(store, "voter", event.id);
+        expect(await errorCode(castBallot(voter, [a, b, c]))).toBe(
+          "VOTING_CLOSED",
+        );
+        await phase("voting");
+        expect(await errorCode(castBallot(voter, [a, b]))).toBe(
+          "BALLOT_WRONG_COUNT",
+        );
+        expect(await errorCode(castBallot(voter, [a, a, b]))).toBe(
+          "BALLOT_DUPLICATE",
+        );
+        expect(await errorCode(castBallot(voter, [a, b, "nope"]))).toBe(
+          "BALLOT_PROJECT_GONE",
+        );
+        await organizer.setVeto(d, true, "Off topic");
+        expect(await errorCode(castBallot(voter, [a, b, d]))).toBe(
+          "BALLOT_PROJECT_GONE",
+        );
+        expect(await errorCode(castBallot(voter, [a, b, c]))).toBe("OK");
+        const presenter = await person(store, "participant", event.id);
+        expect(await errorCode(castBallot(presenter, [a, b, c]))).toBe(
+          "VOTERS_ONLY",
+        );
+      });
+
+      it("works with fewer projects than picks", async () => {
+        const [only] = ids(await projects(1));
+        await phase("voting");
+        const voter = await person(store, "voter", event.id);
+        expect(await errorCode(castBallot(voter, [only]))).toBe("OK");
+      });
+    });
+
+    describe("judging", () => {
+      it("keeps every score when all judges save at once", async () => {
+        const list = await projects(5);
+        const judges = await together(6, () =>
+          person(store, "judge", event.id),
+        );
+        await organizer.distributeEvenly(event.id, 6);
+        await phase("judging");
+        await Promise.all(
+          judges.flatMap((judge) =>
+            list.map((p) =>
+              saveScore(judge, { projectId: p.id, scores: fullScores(8) }),
+            ),
+          ),
+        );
+        const { judges: ranking } = buildResults(
+          (await store.getSnapshot(event.id))!,
+        );
+        expect(
+          ranking.map((e) => [e.judgesCompleted, e.judgeScore, e.rank, e.tied]),
+        ).toEqual(Array(5).fill([6, 80, 1, true]));
+      });
+
+      it("checks every rule", async () => {
+        const [project, other] = await projects(2);
+        const judge = await person(store, "judge", event.id);
+        await organizer.assignJudge(judge.id, project.id);
+        const save = (projectId: string, scores = fullScores(5), who = judge) =>
+          errorCode(saveScore(who, { projectId, scores }));
+        expect(await save(project.id)).toBe("JUDGING_CLOSED");
+        await phase("judging");
+        expect(await save(other.id)).toBe("NOT_ASSIGNED");
+        expect(await save(project.id, { impact: 5 })).toBe("SCORE_INCOMPLETE");
+        expect(await save(project.id, fullScores(11))).toBe(
+          "SCORE_OUT_OF_RANGE",
+        );
+        expect(await save(project.id, fullScores(0))).toBe("OK");
+        expect(
+          await save(
+            project.id,
+            fullScores(5),
+            await person(store, "voter", event.id),
+          ),
+        ).toBe("JUDGES_ONLY");
+        await organizer.setVeto(project.id, true);
+        expect(await save(project.id)).toBe("PROJECT_DISQUALIFIED");
+      });
+    });
+
+    describe("organizers", () => {
+      it("numbers booths without repeating one", async () => {
+        const [first] = await projects(4);
+        await organizer.setBooth(first.id, "2");
+        expect(await organizer.numberBooths(event.id)).toEqual({ assigned: 3 });
+        const booths = (await store.listProjects(event.id)).map(
+          (p) => p.boothNumber,
+        );
+        expect(booths.sort()).toEqual(["1", "2", "3", "4"]);
+        const [, second] = await store.listProjects(event.id);
+        const taken = (await store.listProjects(event.id)).find(
+          (p) => p.id !== second.id,
+        )!;
+        expect(
+          await errorCode(organizer.setBooth(second.id, taken.boothNumber!)),
+        ).toBe("BOOTH_TAKEN");
+      });
+
+      it("asks before changing the rubric under existing scores", async () => {
+        const [project] = await projects(1);
+        const judge = await person(store, "judge", event.id);
+        await organizer.assignJudge(judge.id, project.id);
+        await phase("judging");
+        await saveScore(judge, {
+          projectId: project.id,
+          scores: fullScores(5),
+        });
+        const reworded = event.rubric.map((c) => ({
+          ...c,
+          description: "Clearer",
+        }));
+        expect(await errorCode(organizer.setRubric(event.id, reworded))).toBe(
+          "OK",
+        );
+        const shorter = event.rubric.slice(1);
+        expect(await errorCode(organizer.setRubric(event.id, shorter))).toBe(
+          "RUBRIC_HAS_SCORES",
+        );
+        expect(
+          await errorCode(
+            organizer.setRubric(event.id, shorter, { evenWithScores: true }),
+          ),
+        ).toBe("OK");
+      });
+
+      it("sets and clears the countdown", async () => {
+        const quiet = vi
+          .spyOn(console, "error")
+          .mockImplementation(() => undefined);
+        const endsAt = "2027-01-09T12:00:00.000Z";
+        const result = await errorCode(organizer.setTimer(event.id, endsAt));
+        if (name === "Supabase before the migration") {
+          expect(result).toBe("TIMER_NEEDS_MIGRATION");
+        } else {
+          const saved = await store.getEvent(event.id);
+          expect(new Date(saved!.phaseEndsAt!).toISOString()).toBe(endsAt);
+        }
+        // Changing phase must work either way, and drops the old end time.
+        await phase("voting");
+        const after = await store.getEvent(event.id);
+        expect(after).toMatchObject({ phase: "voting" });
+        expect(after!.phaseEndsAt || undefined).toBeUndefined();
+        quiet.mockRestore();
+      });
+    });
+  });
+}

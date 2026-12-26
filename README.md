@@ -1,61 +1,71 @@
-# BrébeufHx 10.0 Judging
+# BrébeufHx 10.0: projects, voting and judging
 
-Hackathon judging platform for **BrébeufHx 10.0**, adapted from [Hack Club Podium](https://github.com/hackclub/podium).
+Teams write their project page here, the public votes for its favourites, and
+judges score at the tables. Everything is in English and French.
 
-**Presenters** submit project write-ups on this site.  
-**Voters** are a **separate unrelated track** and cast top-3 peer votes (1 point each).  
-**Judges** score with an organizer rubric. Presenters do **not** peer-vote.
+Next.js 16, Supabase (accounts, database, photos), Vercel.
 
-## Quick start
+## Run it on your computer
 
 ```bash
-cp .env.example .env.local   # optional Supabase keys
 npm install
-npm run dev   # http://localhost:4310
-npm run test
-npm run lint
+npm run dev:local
 ```
 
-## Supabase (live event)
+Opens on <http://localhost:4311> with nine made-up projects and a list of demo
+people on `/login`. It saves to `data/store.json` and can't reach the live
+database. Demo codes: `BHX-HACK` (presenter), `BHX-VOTE` (public), `BHX-JUDGE`,
+`BHX-ORG`.
 
-When `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` are set, the app uses:
+`npm run dev` uses `.env.local`. **If the live Supabase keys are in there, you
+are editing the live event.**
 
-- **Supabase Auth** for email/password signup
-- **Postgres** for events, profiles, projects, votes, scores
-- **Storage** bucket `project-images` for gallery uploads
-
-Set `NEXT_PUBLIC_ENABLE_DEMO=false` (default) to hide demo personas.  
-Set `ORGANIZER_EMAIL` so that address becomes admin on signup.
-
-Without Supabase env vars, it falls back to a local JSON store in `/data`.
-
-Local demo personas only when `NEXT_PUBLIC_ENABLE_DEMO=true`.
-
-## How people get in
-
-1. **Organizer** signs in as admin → creates event → shares three codes.
-2. Everyone creates an account on `/login` (or uses demo personas).
-3. On `/join`, enter the code for your track:
-   - Presenter code (demo: `BHX-HACK`) — submit projects
-   - Voter code (demo: `BHX-VOTE`) — peer vote only
-   - Judge code (demo: `BHX-JUDGE`) — rubric scoring
-4. Presenters create/join a team write-up. Voters open **Peer vote** when the phase allows.
-5. Public **Gallery** (`/gallery`) shows booth numbers + QR codes for mobile judging.
-
-## Bilingual UI
-
-Toggle **EN / FR** in the header. Copy covers nav, home, gallery, and judge progress labels.
-
-## Scripts
-
-| Command | Purpose |
+| Command | What it does |
 |---|---|
-| `npm run dev` | Dev server on **4310** (webpack; avoids a Turbopack `performance.measure` overlay bug) |
-| `npm run dev:turbo` | Same with Turbopack |
-| `npm run lint` | ESLint |
-| `npm run test` | Vitest |
-| `npm run build` / `npm start` | Production |
+| `npm run dev:local` | The app on test data |
+| `npm test` | Rules, database and translations |
+| `npm run build && npm run rehearsal` | Plays a whole event with 289 people against the production build, on throwaway data |
+| `npm run lint`, `npm run typecheck` | Code checks |
 
-Optional: `GITHUB_TOKEN` for higher GitHub API limits on ship checks.
+## Settings
 
-See [FEATURES.md](./FEATURES.md) for the full list.
+See [.env.example](./.env.example). In production, `NEXT_PUBLIC_SUPABASE_URL` and
+`SUPABASE_SERVICE_ROLE_KEY` are required: without them the app stops with an
+error rather than saving votes somewhere they'd be lost.
+
+## Put a new version online
+
+1. Deploy the app.
+2. Then run any new file from `supabase/migrations/` (see
+   [supabase/README.md](./supabase/README.md)). In that order: the first version
+   of this app can't work with the new database rules.
+
+## Running the event
+
+Everything is in the control panel (`/admin`).
+
+1. **Codes**: share one per group. Presenters, public, judges and organizers
+   each have their own, and the code decides what someone can do.
+2. **Now**: open submissions when hacking starts. The timer is only shown to
+   people; nothing closes until an organizer moves to the next phase.
+3. **Projects**: number the tables, then print the signs.
+4. **Judges**: share out the projects.
+5. **Now**: open voting. This locks the project pages. Judges can score from
+   here until the event closes.
+6. **Now**: move to judging to end the vote, and close the event when judges
+   are done. Results are only ever visible to judges and organizers.
+
+Someone used the wrong code, or forgot their password? **People** fixes both.
+
+## Where things are
+
+| Folder | Contents |
+|---|---|
+| `src/app` | Pages, and the API in `src/app/api` |
+| `src/lib/services` | The event's rules: who can do what, and when |
+| `src/lib/store` | The database, and the local file used for tests |
+| `src/lib/i18n` | All text, in `en.ts` and `fr.ts` |
+| `supabase` | Database changes and how to undo them |
+
+[FEATURES.md](./FEATURES.md) lists what the app does. It started from
+[Hack Club Podium](https://github.com/hackclub/podium).

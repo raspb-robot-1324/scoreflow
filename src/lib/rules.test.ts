@@ -1,0 +1,410 @@
+import { describe, expect, it } from "vitest";
+import { compareBooths, distributeJudges } from "./assign";
+import { makeOrganizerCode, makeTeamCode, slugify } from "./codes";
+import { missingItems } from "./completeness";
+import { primaryEvent, publicEvent } from "./events";
+import {
+  canBrowseProjects,
+  canEditSubmissions,
+  canScore,
+  canVote,
+} from "./phase-access";
+import { limitAttempts } from "./rate-limit";
+import { adminSchema, saveFieldsSchema } from "./schemas";
+import { buildResults, computeJudgeScore, defaultRubric } from "./scoring";
+import { tally, warningsFor } from "./preflight";
+import { createSeedData } from "./seed";
+import {
+  createSessionToken,
+  readSessionToken,
+  SESSION_MAX_AGE_SECONDS,
+} from "./session-token";
+import { eventFixture, projectFixture } from "./store/testing/fixtures";
+import { type EventConfig, PHASES, type EventSnapshot } from "./types";
+import { normalizeUrl } from "./url";
+import { parseGitHubUrl } from "./validators/github-url";
+import { isLocalHostname, isPrivateAddress } from "./validators/network";
+import { editorProject, projectDetail, projectSummary } from "./views";
+
+describe("sessions", () => {
+  const token = createSessionToken("user-1", "key", 1_000_000);
+  it("reads back its own tokens", () => {
+    expect(readSessionToken(token, "key", 1_000_000)).toBe("user-1");
+  });
+  it("rejects forged, foreign, expired and malformed tokens", () => {
+    const [, issued, signature] = token.split(".");
+    const forged = `${Buffer.from("admin").toString("base64url")}.${issued}.${signature}`;
+    expect(readSessionToken(forged, "key", 1_000_000)).toBeNull();
+    expect(readSessionToken(token, "other key", 1_000_000)).toBeNull();
+    const later = 1_000_000 + (SESSION_MAX_AGE_SECONDS + 5) * 1000;
+    expect(readSessionToken(token, "key", later)).toBeNull();
+    for (const junk of [undefined, "", "user-1", "a.b.c", "a.b", "...."]) {
+      expect(readSessionToken(junk, "key")).toBeNull();
+    }
+  });
+});
+
+describe("who can do what, when", () => {
+  const allowed = (
+    check: typeof canVote,
+    role: "participant" | "voter" | "judge" | "admin",
+  ) => PHASES.filter((phase) => check(phase, { role }));
+  it("follows the phases", () => {
+    expect(allowed(canVote, "voter")).toEqual(["voting"]);
+    expect(allowed(canVote, "admin")).toEqual([]);
+    expect(allowed(canScore, "judge")).toEqual(["voting", "judging"]);
+    expect(allowed(canScore, "voter")).toEqual([]);
+    expect(allowed(canEditSubmissions, "participant")).toEqual(["submission"]);
+    expect(allowed(canEditSubmissions, "admin")).toEqual(PHASES);
+    expect(allowed(canBrowseProjects, "judge")).toEqual([
+      "draft",
+      "submission",
+      "voting",
+      "judging",
+    ]);
+    expect(PHASES.filter((phase) => canBrowseProjects(phase, null))).toEqual([
+      "submission",
+      "voting",
+      "judging",
+    ]);
+  });
+});
+
+describe("results", () => {
+  const rubric = defaultRubric();
+  const all = (value: number) =>
+    Object.fromEntries(rubric.map((c) => [c.id, value]));
+  const event = eventFixture({ rubric, phase: "judging" });
+  const [a, b, c, d] = ["A", "B", "C", "D"].map((name) =>
+    projectFixture(event.id, { id: name, name }),
+  );
+  const snapshot = (overrides: Partial<EventSnapshot>): EventSnapshot => ({
+    event,
+    users: [
+      { id: "j1", name: "", email: "", role: "judge" },
+      { id: "j2", name: "", email: "", role: "judge" },
+      { id: "v1", name: "", email: "", role: "voter" },
+      { id: "v2", name: "", email: "", role: "voter" },
+      { id: "p1", name: "", email: "", role: "participant" },
+    ],
+    projects: [a, b, c, d],
+    peerBallots: [],
+    assignments: [],
+    judgeScores: [],
+    ...overrides,
+  });
+  const score = (judgeId: string, projectId: string, value: number) => ({
+    judgeId,
+    projectId,
+    scores: all(value),
+    submittedAt: "",
+  });
+
+  it("weighs criteria and scales to 100", () => {
+    expect(computeJudgeScore(all(10), rubric)).toBeCloseTo(100);
+    expect(computeJudgeScore(all(0), rubric)).toBe(0);
+    expect(computeJudgeScore({ ...all(0), impact: 10 }, rubric)).toBeCloseTo(
+      (1.25 / 5.25) * 100,
+    );
+  });
+  it("gives equal scores the same rank and skips the next one", () => {
+    const { judges } = buildResults(
+      snapshot({
+        judgeScores: [
+          score("j1", "A", 8),
+          score("j2", "B", 8),
+          score("j1", "C", 7),
+        ],
+      }),
+    );
+    expect(judges.map((e) => [e.projectId, e.rank, e.tied])).toEqual([
+      ["A", 1, true],
+      ["B", 1, true],
+      ["C", 3, false],
+      ["D", null, false],
+    ]);
+  });
+  it("leaves disqualified projects out of the ranking", () => {
+    const { judges } = buildResults(
+      snapshot({
+        projects: [{ ...a, vetoed: true }, b],
+        judgeScores: [score("j1", "A", 10), score("j1", "B", 5)],
+      }),
+    );
+    expect(judges.map((e) => [e.projectId, e.rank])).toEqual([
+      ["B", 1],
+      ["A", null],
+    ]);
+  });
+  it("counts only ballots from voters and scores from judges", () => {
+    const ballot = (voterId: string) => ({
+      voterId,
+      eventId: event.id,
+      projectIds: ["A"],
+      submittedAt: "",
+    });
+    const { judges, publicChoice } = buildResults(
+      snapshot({
+        peerBallots: [ballot("v1"), ballot("v2"), ballot("p1")],
+        judgeScores: [score("v1", "A", 10)],
+      }),
+    );
+    expect(publicChoice[0]).toMatchObject({ projectId: "A", peerVotes: 2 });
+    expect(judges.every((e) => e.judgesCompleted === 0)).toBe(true);
+  });
+  it("never mixes public votes into the judges' score", () => {
+    const base = snapshot({ judgeScores: [score("j1", "B", 9)] });
+    const voted = {
+      ...base,
+      peerBallots: [
+        {
+          voterId: "v1",
+          eventId: event.id,
+          projectIds: ["A"],
+          submittedAt: "",
+        },
+      ],
+    };
+    const scores = (s: EventSnapshot) =>
+      buildResults(s).judges.map((e) => [e.projectId, e.judgeScore]);
+    expect(scores(voted)).toEqual(scores(base));
+  });
+});
+
+describe("judge distribution", () => {
+  const projects = Array.from({ length: 11 }, (_, i) => `p${i}`);
+  const judges = ["a", "b", "c", "d"];
+  it("reaches the target, evenly, without repeats", () => {
+    const added = distributeJudges(projects, judges, [], 3);
+    expect(added).toHaveLength(33);
+    expect(new Set(added.map((a) => `${a.judgeId}/${a.projectId}`)).size).toBe(
+      33,
+    );
+    const loads = judges.map(
+      (j) => added.filter((a) => a.judgeId === j).length,
+    );
+    expect(Math.max(...loads) - Math.min(...loads)).toBeLessThanOrEqual(1);
+  });
+  it("tops up what exists and is safe to repeat", () => {
+    const first = distributeJudges(projects, judges, [], 2);
+    expect(distributeJudges(projects, judges, first, 2)).toEqual([]);
+  });
+  it("stops at the number of judges", () => {
+    expect(distributeJudges(["p"], ["a", "b"], [], 5)).toHaveLength(2);
+  });
+});
+
+it("sorts booths the way people walk", () => {
+  const sorted = ["10", "B1", "2", undefined, "A2"]
+    .map((boothNumber) => ({ boothNumber, name: "x" }))
+    .sort(compareBooths)
+    .map((p) => p.boothNumber);
+  expect(sorted).toEqual(["2", "10", "A2", "B1", undefined]);
+});
+
+describe("links", () => {
+  it.each([
+    ["github.com/me/app", "https://github.com/me/app"],
+    ["  https://x.co ", "https://x.co/"],
+    ["localhost:3000", "https://localhost:3000/"],
+    ["", ""],
+    ["javascript:alert(1)", null],
+    ["data:text/html,x", null],
+    ["https://user:pw@x.co", null],
+    ["not a link", null],
+    ["hello", null],
+  ])("%s becomes %s", (input, expected) => {
+    expect(normalizeUrl(input)).toBe(expected);
+  });
+  it("finds the repository in a GitHub link", () => {
+    expect(parseGitHubUrl("https://github.com/a/b.js.git")).toEqual({
+      owner: "a",
+      repo: "b.js",
+    });
+    expect(parseGitHubUrl("https://www.github.com/a/b/tree/main")).toEqual({
+      owner: "a",
+      repo: "b",
+    });
+    expect(parseGitHubUrl("https://gitlab.com/a/b")).toBeNull();
+    expect(parseGitHubUrl("https://github.com/a")).toBeNull();
+  });
+  it("recognises addresses that are not on the internet", () => {
+    for (const ip of [
+      "127.0.0.1",
+      "10.1.2.3",
+      "169.254.169.254",
+      "192.168.1.1",
+      "172.20.0.1",
+      "::1",
+      "[::1]",
+      "fd00::1",
+      "::ffff:127.0.0.1",
+      "0.0.0.0",
+    ]) {
+      expect(isPrivateAddress(ip), ip).toBe(true);
+    }
+    for (const ip of ["8.8.8.8", "172.32.0.1", "2606:4700::1111"]) {
+      expect(isPrivateAddress(ip), ip).toBe(false);
+    }
+    expect(isLocalHostname("printer.local")).toBe(true);
+    expect(isLocalHostname("example.com")).toBe(false);
+  });
+});
+
+describe("what leaves the server", () => {
+  const project = projectFixture("e", {
+    joinCode: "SECRET-CODE",
+    vetoed: true,
+    vetoReason: "SECRET-REASON",
+    aiFlagged: true,
+    aiFlagNote: "SECRET-NOTE",
+    memberNames: ["Typed In"],
+  });
+  const member = {
+    id: "u",
+    name: "Maya",
+    email: "SECRET@x.co",
+    role: "participant" as const,
+    projectId: project.id,
+  };
+  it("shows visitors names, never emails, codes or moderation", () => {
+    for (const view of [
+      projectSummary(project, [member]),
+      projectDetail(project, [member]),
+    ]) {
+      expect(view.team).toEqual(["Maya", "Typed In"]);
+      expect(JSON.stringify(view)).not.toMatch(
+        /SECRET|vetoed|aiFlagged|checks/,
+      );
+    }
+  });
+  it("shows teams their code but not moderation", () => {
+    const view = JSON.stringify(editorProject(project));
+    expect(view).toContain("SECRET-CODE");
+    expect(view).not.toMatch(
+      /SECRET-REASON|SECRET-NOTE|vetoed|aiFlagged|checks/,
+    );
+  });
+  it("never publishes an event's codes", () => {
+    const event = eventFixture();
+    expect(JSON.stringify(publicEvent(event))).not.toMatch(
+      /HACK-|VOTE-|JUDGE-|ORG-/,
+    );
+  });
+});
+
+describe("requests", () => {
+  it("cleans up text and refuses fields teams don't own", () => {
+    const parsed = saveFieldsSchema.parse({
+      changes: {
+        name: "  Two   words ",
+        tags: ["a", "a", " b "],
+        websiteUrl: "x.co",
+      },
+      base: {},
+    });
+    expect(parsed.changes).toEqual({
+      name: "Two words",
+      tags: ["a", "b"],
+      websiteUrl: "https://x.co/",
+    });
+    for (const changes of [
+      { name: " " },
+      { boothNumber: "1" },
+      { vetoed: false },
+      { websiteUrl: "javascript:x" },
+    ]) {
+      expect(saveFieldsSchema.safeParse({ changes, base: {} }).success).toBe(
+        false,
+      );
+    }
+  });
+  it("checks organizer actions", () => {
+    expect(
+      adminSchema.safeParse({ action: "setPhase", phase: "voting" }).success,
+    ).toBe(true);
+    expect(
+      adminSchema.safeParse({ action: "setPhase", phase: "party" }).success,
+    ).toBe(false);
+    expect(
+      adminSchema.safeParse({ action: "setRubric", rubric: [] }).success,
+    ).toBe(false);
+  });
+  it("slows down guessing", () => {
+    for (let i = 0; i < 3; i += 1) limitAttempts("k", 3, 1000, 0);
+    expect(() => limitAttempts("k", 3, 1000, 500)).toThrow("TOO_MANY_ATTEMPTS");
+    expect(() => limitAttempts("k", 3, 1000, 1001)).not.toThrow();
+  });
+});
+
+it("makes codes without look-alike characters", () => {
+  for (let i = 0; i < 200; i += 1) {
+    expect(makeTeamCode()).toMatch(/^TEAM-[2-9A-HJKMNP-Z]{5}$/);
+    expect(makeOrganizerCode()).toMatch(/^ORG-[2-9A-HJKMNP-Z]{10}$/);
+  }
+  expect(slugify("BrébeufHx 10.0 !")).toBe("brebeufhx-10-0");
+});
+
+it("shows the live event, not next year's draft", () => {
+  const live = eventFixture({
+    id: "live",
+    phase: "judging",
+    createdAt: "2026-01-01",
+  });
+  const draft = eventFixture({
+    id: "draft",
+    phase: "draft",
+    createdAt: "2026-12-01",
+  });
+  expect(primaryEvent([live, draft])?.id).toBe("live");
+  expect(primaryEvent([])).toBeNull();
+});
+
+it("lists what a write-up still needs", () => {
+  const { projects } = createSeedData();
+  expect(missingItems(projects[0])).toEqual([]);
+  expect(missingItems(projects[8])).toContain("description");
+});
+
+describe("organizer checklist", () => {
+  const seed = createSeedData();
+  const snapshot = { ...seed, event: seed.events[0] };
+  it("counts what's done and what's missing", () => {
+    expect(tally(snapshot)).toEqual({
+      projects: 9,
+      presenters: 23,
+      withoutTeam: 0,
+      voters: 3,
+      ballots: 2,
+      judges: 3,
+      scoresDone: 6,
+      scoresExpected: 17,
+      incomplete: 1,
+      withoutBooth: 1,
+      withoutJudge: 0,
+    });
+  });
+  it("warns only about what matters for the next phase", () => {
+    const now = tally(snapshot);
+    expect(warningsFor("voting", now).map((w) => w.id)).toEqual(["incomplete", "withoutBooth"]);
+    expect(warningsFor("closed", now)).toEqual([
+      { id: "missingScores", count: 11 },
+      { id: "missingBallots", count: 1 },
+    ]);
+  });
+});
+
+describe("the event the public sees", () => {
+  const at = (id: string, phase: EventConfig["phase"], created: number, updated = created) =>
+    ({ id, phase, createdAt: `2027-01-0${created}`, updatedAt: `2027-01-0${updated}` }) as EventConfig;
+  const shown = (...events: EventConfig[]) => primaryEvent(events)?.id;
+
+  it("is the one running, even if a newer one is being prepared", () => {
+    expect(shown(at("real", "voting", 1), at("next", "draft", 2))).toBe("real");
+  });
+  it("isn't a practice run that has closed", () => {
+    expect(shown(at("real", "draft", 1), at("practice", "closed", 2))).toBe("real");
+    expect(shown(at("real", "closed", 1, 4), at("practice", "closed", 2, 3))).toBe("real");
+  });
+  it("is nothing when there is none", () => expect(shown()).toBeUndefined());
+});

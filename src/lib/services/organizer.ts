@@ -1,0 +1,277 @@
+import { randomUUID } from "crypto";
+import { compareBooths, distributeJudges } from "../assign";
+import {
+  makeOrganizerCode,
+  makeTemporaryPassword,
+  makeTrackCode,
+  slugify,
+} from "../codes";
+import { AppError } from "../errors";
+import { defaultRubric } from "../scoring";
+import { getStore } from "../store";
+import type {
+  EventConfig,
+  EventPhase,
+  Project,
+  Role,
+  RubricCriterion,
+  User,
+} from "../types";
+
+async function requireEvent(eventId: string): Promise<EventConfig> {
+  const event = await (await getStore()).getEvent(eventId);
+  if (!event) throw new AppError("EVENT_NOT_FOUND");
+  return event;
+}
+
+async function requireProject(projectId: string): Promise<Project> {
+  const project = await (await getStore()).getProject(projectId);
+  if (!project) throw new AppError("PROJECT_NOT_FOUND");
+  return project;
+}
+
+const freshCodes = () => ({
+  participantJoinCode: makeTrackCode("HACK"),
+  voterJoinCode: makeTrackCode("VOTE"),
+  judgeInviteCode: makeTrackCode("JUDGE"),
+  organizerJoinCode: makeOrganizerCode(),
+});
+
+/** Two events can share a name (a practice run, say) but not a slug. */
+async function freeSlug(name: string, ownId?: string): Promise<string> {
+  const events = await (await getStore()).listEvents();
+  const taken = new Set(events.filter((e) => e.id !== ownId).map((e) => e.slug));
+  const base = slugify(name);
+  let slug = base;
+  for (let n = 2; taken.has(slug); n += 1) slug = `${base}-${n}`;
+  return slug;
+}
+
+export async function createEvent(
+  organizer: User,
+  input: { name: string },
+): Promise<EventConfig> {
+  const store = await getStore();
+  const now = new Date().toISOString();
+  const event: EventConfig = {
+    id: `event-${randomUUID().slice(0, 13)}`,
+    name: input.name,
+    slug: await freeSlug(input.name),
+    description: "",
+    phase: "draft",
+    ...freshCodes(),
+    peerVoteLimit: 3,
+    peerVotePoints: 1,
+    rubric: defaultRubric(),
+    ownerId: organizer.id,
+    createdAt: now,
+    updatedAt: now,
+  };
+  await store.insertEvent(event);
+  await store.updateUser(organizer.id, { eventId: event.id });
+  return event;
+}
+
+export async function switchEvent(organizer: User, eventId: string) {
+  await requireEvent(eventId);
+  await (await getStore()).updateUser(organizer.id, { eventId });
+}
+
+export async function updateEventDetails(
+  eventId: string,
+  input: { name: string; peerVoteLimit: number },
+) {
+  await requireEvent(eventId);
+  await (await getStore()).updateEvent(eventId, {
+    name: input.name,
+    slug: await freeSlug(input.name, eventId),
+    peerVoteLimit: input.peerVoteLimit,
+  });
+}
+
+export async function regenerateCodes(eventId: string) {
+  await requireEvent(eventId);
+  await (await getStore()).updateEvent(eventId, freshCodes());
+}
+
+/** Moving to a new phase clears the old countdown unless a new one is given. */
+export async function setPhase(
+  eventId: string,
+  phase: EventPhase,
+  endsAt?: string | null,
+) {
+  const store = await getStore();
+  const event = await requireEvent(eventId);
+  const patch: { phase: EventPhase; phaseEndsAt?: string } = { phase };
+  if (endsAt) patch.phaseEndsAt = endsAt;
+  else if (event.phaseEndsAt) patch.phaseEndsAt = "";
+  await store.updateEvent(eventId, patch);
+}
+
+export async function setTimer(eventId: string, endsAt: string | null) {
+  await requireEvent(eventId);
+  await (await getStore()).updateEvent(eventId, { phaseEndsAt: endsAt ?? "" });
+}
+
+/**
+ * Adding or removing criteria after judges have started leaves some scores
+ * measured on a different scale, so that needs an explicit go-ahead.
+ */
+export async function setRubric(
+  eventId: string,
+  rubric: RubricCriterion[],
+  options: { evenWithScores?: boolean } = {},
+) {
+  const store = await getStore();
+  const snapshot = await store.getSnapshot(eventId);
+  if (!snapshot) throw new AppError("EVENT_NOT_FOUND");
+  const next = rubric.map((criterion) => ({
+    ...criterion,
+    id: criterion.id || `crit-${randomUUID().slice(0, 8)}`,
+  }));
+
+  const scale = (list: RubricCriterion[]) =>
+    list.map((c) => `${c.id}:${c.maxScore}:${c.weight}`).sort().join("|");
+  const changesResults = scale(snapshot.event.rubric) !== scale(next);
+  if (changesResults && snapshot.judgeScores.length > 0 && !options.evenWithScores) {
+    throw new AppError("RUBRIC_HAS_SCORES", {
+      count: snapshot.judgeScores.length,
+    });
+  }
+  await store.updateEvent(eventId, { rubric: next });
+}
+
+async function requireJudge(judgeId: string): Promise<User> {
+  const judge = await (await getStore()).getUser(judgeId);
+  if (!judge) throw new AppError("USER_NOT_FOUND");
+  if (judge.role !== "judge" && judge.role !== "admin") {
+    throw new AppError("INVALID_INPUT", { field: "judgeId" });
+  }
+  return judge;
+}
+
+export async function assignJudge(judgeId: string, projectId: string) {
+  await Promise.all([requireJudge(judgeId), requireProject(projectId)]);
+  await (await getStore()).addAssignments([{ judgeId, projectId }]);
+}
+
+export async function unassignJudge(judgeId: string, projectId: string) {
+  await (await getStore()).removeAssignment({ judgeId, projectId });
+}
+
+/** Tops every project up to `perProject` judges. Never removes anyone. */
+export async function distributeEvenly(eventId: string, perProject: number) {
+  const store = await getStore();
+  const snapshot = await store.getSnapshot(eventId);
+  if (!snapshot) throw new AppError("EVENT_NOT_FOUND");
+  const judges = snapshot.users.filter(
+    (u) => u.role === "judge" && u.eventId === eventId,
+  );
+  if (judges.length === 0) throw new AppError("NO_JUDGES");
+  const projects = snapshot.projects.filter((p) => !p.vetoed).sort(compareBooths);
+  const added = distributeJudges(
+    projects.map((p) => p.id),
+    judges.map((j) => j.id),
+    snapshot.assignments,
+    perProject,
+  );
+  await store.addAssignments(added);
+  return { added: added.length };
+}
+
+export async function setBooth(projectId: string, booth: string) {
+  const project = await requireProject(projectId);
+  const store = await getStore();
+  const wanted = booth.trim();
+  if (wanted) {
+    const clash = (await store.listProjects(project.eventId)).find(
+      (other) =>
+        other.id !== projectId &&
+        other.boothNumber?.toLowerCase() === wanted.toLowerCase(),
+    );
+    if (clash) throw new AppError("BOOTH_TAKEN", { booth: wanted, name: clash.name });
+  }
+  await store.updateProject(projectId, { boothNumber: wanted });
+}
+
+/** Gives every project without a booth the next free number. */
+export async function numberBooths(eventId: string) {
+  const store = await getStore();
+  const projects = await store.listProjects(eventId);
+  const taken = new Set(projects.map((p) => p.boothNumber?.toLowerCase()));
+  let next = 1;
+  let assigned = 0;
+  for (const project of projects) {
+    if (project.boothNumber) continue;
+    while (taken.has(String(next))) next += 1;
+    taken.add(String(next));
+    await store.updateProject(project.id, { boothNumber: String(next) });
+    assigned += 1;
+  }
+  return { assigned };
+}
+
+export async function setVeto(projectId: string, vetoed: boolean, reason = "") {
+  await requireProject(projectId);
+  await (await getStore()).updateProject(projectId, {
+    vetoed,
+    vetoReason: vetoed ? reason.trim() : "",
+  });
+}
+
+export async function setAiFlag(projectId: string, flagged: boolean, note = "") {
+  await requireProject(projectId);
+  await (await getStore()).updateProject(projectId, {
+    aiFlagged: flagged,
+    aiFlagNote: flagged ? note.trim() : "",
+  });
+}
+
+export async function deleteProject(projectId: string) {
+  await requireProject(projectId);
+  await (await getStore()).deleteProject(projectId);
+}
+
+/**
+ * Accounts are shared with the check-in app. Organizers may only touch people in
+ * their own event (or fellow organizers), never the door staff's login.
+ */
+async function requirePerson(eventId: string, userId: string): Promise<User> {
+  const user = await (await getStore()).getUser(userId);
+  if (!user || (user.eventId !== eventId && user.role !== "admin")) {
+    throw new AppError("USER_NOT_FOUND");
+  }
+  return user;
+}
+
+/** "unassigned" lets someone who used the wrong code enter the right one. */
+export async function setRole(
+  organizer: User,
+  eventId: string,
+  userId: string,
+  role: Role,
+) {
+  // Locking yourself out of the control panel mid-event has no way back.
+  if (userId === organizer.id) throw new AppError("OWN_ROLE");
+  await requirePerson(eventId, userId);
+  await (await getStore()).updateUser(userId, {
+    role,
+    eventId: role === "unassigned" ? null : eventId,
+    ...(role === "participant" ? {} : { projectId: null }),
+  });
+}
+
+export async function removeFromTeam(eventId: string, userId: string) {
+  const user = await requirePerson(eventId, userId);
+  if (user.projectId) {
+    await (await getStore()).releaseTeam(userId, user.projectId);
+  }
+}
+
+/** For people who forgot theirs: shown once to the organizer, never stored. */
+export async function resetPassword(eventId: string, userId: string) {
+  await requirePerson(eventId, userId);
+  const password = makeTemporaryPassword();
+  await (await getStore()).setPassword(userId, password);
+  return { password };
+}

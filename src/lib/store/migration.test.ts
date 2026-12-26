@@ -1,0 +1,145 @@
+import type { PGlite } from "@electric-sql/pglite";
+import { readFileSync } from "fs";
+import { beforeAll, describe, expect, it } from "vitest";
+import { createDatabase, MIGRATION } from "./testing/supabase-in-memory";
+
+const migration = readFileSync(MIGRATION, "utf8");
+const rollback = readFileSync(
+  MIGRATION.replace("migrations", "rollback"),
+  "utf8",
+);
+
+const uuid = (n: number) =>
+  `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+
+const DATA = `
+  insert into events (id, name, slug, participant_join_code, voter_join_code, judge_invite_code, rubric, phase)
+    values ('e', 'E', 'e', 'H', 'V', 'J', '[]', 'submission');
+  insert into auth.users (id, email)
+    select ('00000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid, n || '@x.co'
+    from generate_series(1, 9) n;
+  update profiles set event_id = 'e', role =
+      (case when n <= 6 then 'participant' when n = 7 then 'voter' when n = 8 then 'judge' else 'admin' end)::user_role
+    from (select right(id::text, 12)::int n, id from auth.users) person
+    where person.id = profiles.id;
+  insert into projects (id, event_id, name, join_code, member_ids, booth_number)
+    values ('p1', 'e', 'One', 'T1', array['${uuid(1)}', '${uuid(9)}'], 'A1'), ('p2', 'e', 'Two', 'T2', '{}', null);
+`;
+
+describe("hardening migration", () => {
+  let db: PGlite;
+  const teamOf = async (n: number) =>
+    (
+      await db.query<{ project_id: string | null }>(
+        "select project_id from profiles where id = $1",
+        [uuid(n)],
+      )
+    ).rows[0].project_id;
+  const setPhase = (phase: string) =>
+    db.exec(`update events set phase = '${phase}'`);
+
+  beforeAll(async () => {
+    db = await createDatabase({ hardened: false });
+    await db.exec(DATA);
+    await db.exec(migration);
+  });
+
+  it("links presenters from the old member list, and only presenters", async () => {
+    expect(await teamOf(1)).toBe("p1");
+    expect(await teamOf(9)).toBeNull();
+  });
+
+  it("can run twice without putting people back on a team they left", async () => {
+    await db.exec(
+      `update profiles set project_id = null where id = '${uuid(1)}'`,
+    );
+    await db.exec(migration);
+    expect(await teamOf(1)).toBeNull();
+  });
+
+  it("shuts out the public key and signed-in browsers", async () => {
+    for (const role of ["anon", "authenticated"]) {
+      for (const table of [
+        "events",
+        "profiles",
+        "projects",
+        "peer_ballots",
+        "judge_assignments",
+        "judge_scores",
+      ]) {
+        await db.exec(`set role ${role}`);
+        await expect(db.query(`select * from ${table}`)).rejects.toThrow(
+          /permission denied/,
+        );
+        await expect(db.query(`delete from ${table}`)).rejects.toThrow(
+          /permission denied/,
+        );
+        await db.exec("reset role");
+      }
+    }
+    await db.exec("set role service_role");
+    expect((await db.query("select * from events")).rows).toHaveLength(1);
+    await db.exec("reset role");
+  });
+
+  it("removes write access to photos but nobody else's policies", async () => {
+    const { rows } = await db.query<{ policyname: string }>(
+      "select policyname from pg_policies where schemaname = 'storage' order by 1",
+    );
+    expect(rows.map((r) => r.policyname)).toEqual([
+      "project_images_public_read",
+      "somebody else's bucket",
+    ]);
+  });
+
+  it("caps teams at four", async () => {
+    for (const n of [1, 2, 3, 4]) {
+      await db.exec(
+        `update profiles set project_id = 'p2' where id = '${uuid(n)}'`,
+      );
+    }
+    await expect(
+      db.exec(`update profiles set project_id = 'p2' where id = '${uuid(5)}'`),
+    ).rejects.toThrow("TEAM_FULL");
+  });
+
+  it("refuses ballots outside voting and from anyone but voters", async () => {
+    const vote = (n: number) =>
+      db.exec(`insert into peer_ballots (voter_id, event_id, project_ids) values ('${uuid(n)}', 'e', '{p1}')
+        on conflict (voter_id, event_id) do update set project_ids = excluded.project_ids`);
+    await expect(vote(7)).rejects.toThrow("VOTING_CLOSED");
+    await setPhase("voting");
+    await vote(7);
+    await expect(vote(1)).rejects.toThrow("VOTERS_ONLY");
+    await setPhase("judging");
+    await expect(vote(7)).rejects.toThrow("VOTING_CLOSED");
+  });
+
+  it("refuses scores outside judging and for disqualified projects", async () => {
+    const score = (project: string) =>
+      db.exec(`insert into judge_scores (judge_id, project_id, scores) values ('${uuid(8)}', '${project}', '{}')
+        on conflict (judge_id, project_id) do update set scores = excluded.scores`);
+    await setPhase("judging");
+    await score("p1");
+    await db.exec("update projects set vetoed = true where id = 'p2'");
+    await expect(score("p2")).rejects.toThrow("PROJECT_DISQUALIFIED");
+    await setPhase("closed");
+    await expect(score("p1")).rejects.toThrow("JUDGING_CLOSED");
+  });
+
+  it("refuses the same booth twice, whatever the capitals", async () => {
+    await expect(
+      db.exec("update projects set booth_number = 'a1' where id = 'p2'"),
+    ).rejects.toThrow(/booth/);
+  });
+
+  it("can be rolled back and reapplied", async () => {
+    await db.exec(rollback);
+    await setPhase("draft");
+    await db.exec(`update peer_ballots set project_ids = '{p2}'`);
+    await db.exec(migration);
+    await expect(
+      db.exec(`update peer_ballots set project_ids = '{p1}'`),
+    ).rejects.toThrow("VOTING_CLOSED");
+  });
+});

@@ -1,60 +1,52 @@
-export type ProjectInput = Partial<{
-  name: string | null;
-  tagline: string | null;
-  description: string | null;
-  inspiration: string | null;
-  howWeBuilt: string | null;
-  challenges: string | null;
-  accomplishments: string | null;
-  whatsNext: string | null;
-  tags: string[] | string | null;
-  builtWith: string[] | string | null;
-  githubUrl: string | null;
-  websiteUrl: string | null;
-  videoUrl: string | null;
-  imageUrl: string | null;
-  imageUrls: string[] | string | null;
-  boothNumber: string | null;
-  memberNames: string[] | string | null;
-}>;
+import type { EditableFields } from "./services/projects";
+import { normalizeUrl } from "./url";
+import type { EditorProject } from "./views";
 
-function list(value: unknown): string[] {
-  if (Array.isArray(value)) {
-    return value.map((v) => String(v).trim()).filter(Boolean);
-  }
-  if (typeof value === "string") {
-    return value
-      .split(/[,|\n]/)
-      .map((v) => v.trim())
-      .filter(Boolean);
-  }
-  return [];
+export type { EditableFields };
+export type FieldName = keyof EditableFields;
+
+const LINKS = ["githubUrl", "websiteUrl", "videoUrl"] as const;
+const LINES = ["name", "tagline"] as const;
+const PROSE = [
+  "description",
+  "inspiration",
+  "howWeBuilt",
+  "challenges",
+  "accomplishments",
+  "whatsNext",
+] as const;
+const LISTS = ["tags", "builtWith", "memberNames"] as const;
+export const FIELD_NAMES: readonly FieldName[] = [...LINES, ...PROSE, ...LINKS, ...LISTS];
+
+const isIn = (list: readonly string[], field: string) => list.includes(field);
+export const isLink = (field: FieldName) => isIn(LINKS, field);
+
+export function pickFields(project: EditorProject): EditableFields {
+  return Object.fromEntries(
+    FIELD_NAMES.map((field) => [field, project[field]]),
+  ) as unknown as EditableFields;
 }
 
-function optionalUrl(value: string | null | undefined): string | undefined {
-  if (value == null) return undefined;
-  const trimmed = value.trim();
-  return trimmed || undefined;
+/** The form the server stores, so a trailing space doesn't count as a change. */
+export function canonical(field: FieldName, value: EditableFields[FieldName]): string {
+  if (Array.isArray(value)) return JSON.stringify(value);
+  if (isLink(field)) return normalizeUrl(value) ?? value;
+  if (isIn(LINES, field)) return value.replace(/\s+/g, " ").trim();
+  return value.trim();
 }
 
-export function normalizeProjectInput(body: ProjectInput) {
-  return {
-    name: body.name?.trim() || "",
-    tagline: body.tagline?.trim() || "",
-    description: body.description?.trim() || "",
-    inspiration: body.inspiration?.trim() || "",
-    howWeBuilt: body.howWeBuilt?.trim() || "",
-    challenges: body.challenges?.trim() || "",
-    accomplishments: body.accomplishments?.trim() || "",
-    whatsNext: body.whatsNext?.trim() || "",
-    tags: list(body.tags),
-    builtWith: list(body.builtWith),
-    githubUrl: body.githubUrl?.trim() || "",
-    websiteUrl: optionalUrl(body.websiteUrl),
-    videoUrl: optionalUrl(body.videoUrl),
-    imageUrl: optionalUrl(body.imageUrl),
-    imageUrls: list(body.imageUrls),
-    boothNumber: body.boothNumber?.trim() || undefined,
-    memberNames: list(body.memberNames),
-  };
+export const sameField = (
+  field: FieldName,
+  a: EditableFields[FieldName],
+  b: EditableFields[FieldName],
+) => canonical(field, a) === canonical(field, b);
+
+/** Problems that keep one field from being saved. The others still save. */
+export function fieldProblem(
+  field: FieldName,
+  value: EditableFields[FieldName],
+): "nameEmpty" | "badLink" | null {
+  if (field === "name" && !String(value).trim()) return "nameEmpty";
+  if (isLink(field) && normalizeUrl(String(value)) === null) return "badLink";
+  return null;
 }

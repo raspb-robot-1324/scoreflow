@@ -1,0 +1,96 @@
+import type {
+  EventConfig,
+  EventSnapshot,
+  JudgeAssignment,
+  JudgeScore,
+  PeerBallot,
+  Project,
+  ProjectChecks,
+  User,
+} from "../types";
+
+export type NewAccount = {
+  name: string;
+  email: string;
+  password: string;
+  role: User["role"];
+  eventId?: string;
+};
+
+export type ProjectPatch = Partial<Omit<Project, "id" | "eventId" | "createdAt">>;
+export type EventPatch = Partial<Omit<EventConfig, "id" | "createdAt">>;
+export type UserPatch = {
+  name?: string;
+  role?: User["role"];
+  eventId?: string | null;
+  projectId?: string | null;
+};
+
+/**
+ * Storage, one row at a time.
+ *
+ * Every write touches only the rows it is about. Nothing here may load the
+ * database, change it in memory and write it back: with several people saving at
+ * once (and several server instances), that erases other people's votes.
+ */
+export interface Store {
+  readonly kind: "supabase" | "local";
+
+  listEvents(): Promise<EventConfig[]>;
+  getEvent(id: string): Promise<EventConfig | null>;
+  insertEvent(event: EventConfig): Promise<void>;
+  updateEvent(id: string, patch: EventPatch): Promise<EventConfig | null>;
+
+  getUser(id: string): Promise<User | null>;
+  /** Presenters currently on a team, with their project ids. */
+  listMembers(projectIds: string[]): Promise<User[]>;
+  updateUser(id: string, patch: UserPatch): Promise<User | null>;
+  /**
+   * Puts a presenter on a team only if they are not on one already.
+   * Returns false when someone (or another tab) got there first.
+   */
+  claimTeam(userId: string, projectId: string): Promise<boolean>;
+  /** Takes a presenter off this team. No-op if they already moved on. */
+  releaseTeam(userId: string, projectId: string): Promise<void>;
+
+  /** Throws EMAIL_TAKEN or WEAK_PASSWORD. */
+  createAccount(account: NewAccount): Promise<User>;
+  /** Returns the user id. Throws BAD_CREDENTIALS or TOO_MANY_ATTEMPTS. */
+  verifyPassword(email: string, password: string): Promise<string>;
+  setPassword(userId: string, password: string): Promise<void>;
+
+  listProjects(eventId: string): Promise<Project[]>;
+  getProject(id: string): Promise<Project | null>;
+  findProjectByJoinCode(eventId: string, code: string): Promise<Project | null>;
+  insertProject(project: Project): Promise<void>;
+  /**
+   * With `ifUpdatedAt`, writes only if the row is unchanged since it was read;
+   * returns null when it changed (or is gone) so the caller can re-read.
+   */
+  updateProject(
+    id: string,
+    patch: ProjectPatch,
+    options?: { ifUpdatedAt?: string },
+  ): Promise<Project | null>;
+  /** Background results. Leaves `updatedAt` alone so it never causes a conflict. */
+  setChecks(projectId: string, checks: ProjectChecks): Promise<void>;
+  deleteProject(id: string): Promise<void>;
+
+  getBallot(voterId: string, eventId: string): Promise<PeerBallot | null>;
+  saveBallot(ballot: PeerBallot): Promise<void>;
+
+  listAssignmentsForJudge(judgeId: string): Promise<JudgeAssignment[]>;
+  addAssignments(assignments: JudgeAssignment[]): Promise<void>;
+  removeAssignment(assignment: JudgeAssignment): Promise<void>;
+  listScoresByJudge(judgeId: string): Promise<JudgeScore[]>;
+  listScoresForProject(projectId: string): Promise<JudgeScore[]>;
+  saveScore(score: JudgeScore): Promise<void>;
+
+  getSnapshot(eventId: string): Promise<EventSnapshot | null>;
+
+  uploadImage(
+    path: string,
+    bytes: Uint8Array,
+    contentType: string,
+  ): Promise<string>;
+}

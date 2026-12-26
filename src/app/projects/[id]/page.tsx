@@ -1,261 +1,186 @@
+import type { Metadata } from "next";
 import Link from "next/link";
-import { SiteHeader } from "@/components/site-header";
-import { CheckDetails } from "@/components/check-badges";
-import { RevalidateButton } from "@/components/revalidate-button";
-import { ProjectMedia } from "@/components/project-media";
-import { Badge } from "@/components/ui/badge";
-import { getSessionUser } from "@/lib/auth";
-import { getEvent, getProject, readDb } from "@/lib/db";
-import { getTranslator } from "@/lib/i18n-server";
-import { canSeeModeration } from "@/lib/visibility";
+import { notFound, redirect } from "next/navigation";
+import { cache } from "react";
+import { Photos } from "@/components/projects/photos";
+import { Qr, siteOrigin } from "@/components/projects/qr";
+import { StaffPanel } from "@/components/projects/staff-panel";
+import { Page } from "@/components/shell/page";
+import { PixelIcon } from "@/components/ui/pixel-icon";
+import { Window } from "@/components/ui/window";
+import { BallotButton } from "@/components/voting/ballot-button";
+import { getTranslator } from "@/lib/i18n/server";
+import {
+  canBrowseProjects,
+  canEditSubmissions,
+  canScore,
+  canVote,
+  isStaff,
+} from "@/lib/phase-access";
+import { requiredPicks } from "@/lib/scoring";
+import { getStore } from "@/lib/store";
+import { getViewer } from "@/lib/viewer";
+import { moderation, projectDetail } from "@/lib/views";
 
-export default async function ProjectPage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
-  const user = await getSessionUser();
-  const { t } = await getTranslator();
+type Props = { params: Promise<{ id: string }> };
+
+const STORY = [
+  "inspiration",
+  "howWeBuilt",
+  "challenges",
+  "accomplishments",
+  "whatsNext",
+] as const;
+
+const load = cache(async (id: string) => {
+  const store = await getStore();
+  const { user } = await getViewer();
+  const project = await store.getProject(id);
+  if (!project) notFound();
+  const event = await store.getEvent(project.eventId);
+  // Before and after the event, the projects page explains what's going on.
+  if (user?.projectId !== id && !canBrowseProjects(event?.phase, user)) redirect("/projects");
+  return { store, user, project, event: event! };
+});
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { project } = await load((await params).id);
+  return { title: project.name, description: project.tagline || undefined };
+}
+
+export default async function ProjectPage({ params }: Props) {
   const { id } = await params;
-  const db = await readDb();
-  const project = getProject(db, id);
-  // Soft 404 — avoid next/navigation notFound(), which can trip a Next 16
-  // Turbopack performance.measure TypeError in development.
-  if (!project) {
-    return (
-      <div className="min-h-screen">
-        <SiteHeader user={user} />
-        <main className="mx-auto max-w-3xl px-4 py-16 md:px-6">
-          <div className="bhx-panel p-6 md:p-8">
-            <h1 className="font-display text-3xl font-bold text-sky-950">
-              {t("project.notFound")}
-            </h1>
-            <p className="mt-3 text-sky-900/70">{t("project.notFoundBlurb")}</p>
-            <Link
-              href={user ? "/dashboard" : "/gallery"}
-              className="mt-6 inline-flex rounded-full bg-sky-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-sky-800"
-            >
-              {user ? t("project.backProjects") : t("project.backGallery")}
-            </Link>
-          </div>
-        </main>
-      </div>
+  const [t, { store, user, project, event }] = await Promise.all([getTranslator(), load(id)]);
+  const detail = projectDetail(project, await store.listMembers([id]));
+  const staff = isStaff(user);
+  const own = user?.projectId === id;
+
+  const links = [
+    { href: detail.websiteUrl, label: t("field.websiteUrl") },
+    { href: detail.githubUrl, label: t("field.githubUrl") },
+    { href: detail.videoUrl, label: t("field.videoUrl") },
+  ].filter((link) => link.href);
+
+  let action: React.ReactNode = null;
+  if (user && canVote(event.phase, user) && user.eventId === event.id && !project.vetoed) {
+    const [ballot, projects] = await Promise.all([
+      store.getBallot(user.id, event.id),
+      store.listProjects(event.id),
+    ]);
+    const votable = projects.filter((p) => !p.vetoed).map((p) => p.id);
+    action = (
+      <BallotButton
+        projectId={id}
+        ids={{ eventId: event.id, userId: user.id }}
+        saved={(ballot?.projectIds ?? []).filter((pick) => votable.includes(pick))}
+        votable={votable}
+        needed={requiredPicks(event, votable.length)}
+      />
     );
+  } else if (user && staff && canScore(event.phase, user) && !project.vetoed) {
+    const [assignments, scores] = await Promise.all([
+      store.listAssignmentsForJudge(user.id),
+      store.listScoresByJudge(user.id),
+    ]);
+    if (user.role === "admin" || assignments.some((a) => a.projectId === id)) {
+      const scored = scores.some((s) => s.projectId === id);
+      action = (
+        <Link href={`/judge/${id}`} className={scored ? "btn btn-alt" : "btn"}>
+          {scored ? t("judge.change") : t("judge.score")}
+        </Link>
+      );
+    }
   }
+  const editHref =
+    user?.role === "admin"
+      ? `/projects/${id}/edit`
+      : own && canEditSubmissions(event.phase, user)
+        ? "/submit"
+        : null;
 
-  const members = db.users.filter((u) => project.memberIds.includes(u.id));
-  const event = getEvent(db, project.eventId);
-  const canEdit =
-    !!user &&
-    (user.role === "admin" ||
-      (project.memberIds.includes(user.id) && event?.phase === "submission"));
-  const showModeration = canSeeModeration(user);
-  const hasTrackRole =
-    !!user &&
-    (user.role === "admin" ||
-      user.role === "judge" ||
-      user.role === "participant" ||
-      user.role === "voter");
-
-  const sections = [
-    { title: t("project.about"), body: project.description },
-    { title: t("project.inspiration"), body: project.inspiration },
-    { title: t("project.howBuilt"), body: project.howWeBuilt },
-    { title: t("project.challenges"), body: project.challenges },
-    { title: t("project.accomplishments"), body: project.accomplishments },
-    { title: t("project.whatsNext"), body: project.whatsNext },
-  ].filter((s) => s.body?.trim());
+  const story = STORY.filter((field) => detail[field]);
 
   return (
-    <div className="min-h-screen">
-      <SiteHeader user={user} />
-      <main className="mx-auto max-w-4xl px-4 py-8 md:px-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <Link
-            href={hasTrackRole ? "/dashboard" : "/gallery"}
-            className="text-sm text-sky-700 hover:underline"
-          >
-            ← {hasTrackRole ? t("project.backProjects") : t("project.backGallery")}
-          </Link>
-          {canEdit && (
-            <Link
-              href={`/projects/${project.id}/edit`}
-              className="rounded-full bg-sky-700 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-800"
-            >
-              {t("project.edit")}
-            </Link>
-          )}
-        </div>
-
-        <div className="bhx-panel mt-4 p-6 md:p-8">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="font-display text-3xl font-bold text-sky-950">
-                  {project.name}
-                </h1>
-                {project.boothNumber ? (
-                  <Badge className="bg-sky-700 text-white">
-                    Booth {project.boothNumber}
-                  </Badge>
-                ) : null}
-              </div>
-              <p className="mt-1 text-sky-800/75">{project.tagline}</p>
-            </div>
-            {showModeration ? (
-              <div className="flex flex-wrap gap-2">
-                {project.vetoed && (
-                  <Badge className="bg-rose-600 text-white">Vetoed</Badge>
-                )}
-                {project.aiFlagged && (
-                  <Badge className="bg-amber-500 text-white">AI flagged</Badge>
-                )}
-              </div>
-            ) : null}
-          </div>
-
-          <ProjectMedia
-            projectId={project.id}
-            name={project.name}
-            boothNumber={project.boothNumber}
-            imageUrl={project.imageUrl}
-            imageUrls={project.imageUrls}
-          />
-
-          {(project.tags.length > 0 || project.builtWith.length > 0) && (
-            <div className="mt-4 flex flex-wrap gap-2">
-              {project.tags.map((tag) => (
-                <Badge
-                  key={`tag-${tag}`}
-                  variant="outline"
-                  className="border-sky-200 bg-sky-50 text-sky-800"
-                >
-                  #{tag}
-                </Badge>
-              ))}
-              {project.builtWith.map((tech) => (
-                <Badge
-                  key={`tech-${tech}`}
-                  variant="outline"
-                  className="border-cyan-200 bg-cyan-50 text-cyan-900"
-                >
-                  {tech}
-                </Badge>
+    <Page title={detail.name}>
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_330px]">
+        <Window title={detail.tagline || t("project.about")} bodyClassName="md:!p-7">
+          <Photos urls={detail.imageUrls} name={detail.name} />
+          {!detail.description && story.length === 0 ? (
+            <p>{t("project.blank")}</p>
+          ) : (
+            <div className="grid max-w-[68ch] gap-7">
+              {detail.description && (
+                <p className="whitespace-pre-line text-[19px] leading-[1.55]">{detail.description}</p>
+              )}
+              {story.map((field) => (
+                <section key={field}>
+                  <h2 className="mb-1.5 text-[31px] text-deep">{t(`story.${field}`)}</h2>
+                  <p className="whitespace-pre-line">{detail[field]}</p>
+                </section>
               ))}
             </div>
           )}
-
-          {showModeration && (project.vetoReason || project.aiFlagNote) ? (
-            <div className="mt-4 space-y-2">
-              {project.vetoReason && (
-                <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">
-                  Veto: {project.vetoReason}
-                </p>
+          {(detail.builtWith.length > 0 || detail.tags.length > 0) && (
+            <dl className="mt-8 grid gap-5 border-t-3 border-ink pt-5 sm:grid-cols-2">
+              {(["builtWith", "tags"] as const).map(
+                (field) =>
+                  detail[field].length > 0 && (
+                    <div key={field}>
+                      <dt className="font-px text-[27px] leading-none text-deep">
+                        {t(`field.${field}`)}
+                      </dt>
+                      <dd className="mt-1">{detail[field].join(", ")}</dd>
+                    </div>
+                  ),
               )}
-              {project.aiFlagNote && (
-                <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-                  AI flag: {project.aiFlagNote}
-                </p>
-              )}
-            </div>
-          ) : null}
+            </dl>
+          )}
+        </Window>
 
-          <div className="mt-6 space-y-5">
-            {sections.map((section) => (
-              <section key={section.title}>
-                <h2 className="font-display text-lg font-semibold text-sky-950">
-                  {section.title}
-                </h2>
-                <p className="mt-1 whitespace-pre-wrap text-sky-900/80">
-                  {section.body}
-                </p>
-              </section>
-            ))}
-          </div>
-
-          <div className="mt-6 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
-            <a
-              href={project.githubUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="rounded-xl border border-sky-200 bg-sky-50/70 px-3 py-3 text-sky-900 hover:border-sky-400"
-            >
-              <p className="font-medium">GitHub</p>
-              <p className="mt-1 truncate text-xs text-sky-700/70">
-                {project.githubUrl}
-              </p>
-            </a>
-            {project.websiteUrl ? (
-              <a
-                href={project.websiteUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="rounded-xl border border-sky-200 bg-sky-50/70 px-3 py-3 text-sky-900 hover:border-sky-400"
-              >
-                <p className="font-medium">Website</p>
-                <p className="mt-1 truncate text-xs text-sky-700/70">
-                  {project.websiteUrl}
-                </p>
-              </a>
-            ) : (
-              <div className="rounded-xl border border-dashed border-sky-200 px-3 py-3 text-sky-700/60">
-                —
+        <div className="grid gap-6 max-lg:row-start-1">
+          <Window title={detail.boothNumber ? t("booth.n", { booth: detail.boothNumber }) : t("field.team")}>
+            <p className="font-semibold leading-snug">{detail.team.join(", ") || t("project.noTeam")}</p>
+            {(action || links.length > 0 || editHref) && (
+              <div className="mt-4 grid gap-2.5">
+                {action}
+                {links.map(({ href, label }) => (
+                  <a
+                    key={href}
+                    href={href}
+                    target="_blank"
+                    rel="noopener noreferrer nofollow"
+                    className="btn btn-alt btn-sm justify-between"
+                  >
+                    {label}
+                    <PixelIcon name="out" />
+                    <span className="sr-only">{t("common.newTab")}</span>
+                  </a>
+                ))}
+                {editHref && (
+                  <Link href={editHref} className="btn btn-alt btn-sm">
+                    {t("project.edit")}
+                  </Link>
+                )}
               </div>
             )}
-            {project.videoUrl ? (
-              <a
-                href={project.videoUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="rounded-xl border border-sky-200 bg-sky-50/70 px-3 py-3 text-sky-900 hover:border-sky-400"
-              >
-                <p className="font-medium">Video</p>
-                <p className="mt-1 truncate text-xs text-sky-700/70">
-                  {project.videoUrl}
-                </p>
-              </a>
-            ) : (
-              <div className="rounded-xl border border-dashed border-sky-200 px-3 py-3 text-sky-700/60">
-                —
-              </div>
-            )}
-          </div>
-
-          {showModeration ? (
-            <div className="mt-8">
-              <div className="mb-3 flex items-center justify-between gap-3">
-                <h2 className="font-display text-xl font-semibold text-sky-950">
-                  {t("project.shipChecks")}
-                </h2>
-                <RevalidateButton projectId={project.id} />
-              </div>
-              <CheckDetails checks={project.checks} />
-            </div>
-          ) : null}
-
-          <div className="mt-8">
-            <h2 className="font-display text-xl font-semibold text-sky-950">
-              {t("project.team")}
-            </h2>
-            <ul className="mt-3 space-y-1 text-sm text-sky-900/75">
-              {members.map((m) => (
-                <li key={m.id}>
-                  {m.name}
-                  {user ? ` · ${m.email}` : ""}
-                </li>
-              ))}
-              {project.memberNames.map((name) => (
-                <li key={name}>{name}</li>
-              ))}
-            </ul>
-            {user && (user.role === "admin" || project.memberIds.includes(user.id)) ? (
-              <p className="mt-3 text-xs text-sky-700/60">
-                Join code: <span className="font-mono">{project.joinCode}</span>
-              </p>
-            ) : null}
-          </div>
+          </Window>
+          {staff && (
+            <Window title={t("staff.title")}>
+              <StaffPanel projectId={id} info={moderation(project)} readOnly={Boolean(user?.viewAs)} />
+            </Window>
+          )}
+          {(own || staff) && (
+            <Window title={t("qr.title")} className="hidden lg:block">
+              <Qr
+                value={`${await siteOrigin()}/projects/${id}`}
+                label={t("qr.label", { name: detail.name })}
+                className="sheet mx-auto block w-full max-w-[210px]"
+              />
+              <p className="mt-3 text-[16px] leading-snug">{t("qr.text")}</p>
+            </Window>
+          )}
         </div>
-      </main>
-    </div>
+      </div>
+    </Page>
   );
 }

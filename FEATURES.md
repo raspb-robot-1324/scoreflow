@@ -53,6 +53,8 @@ themselves.
 - Judges shared out evenly, or by hand. The number per project can change at any
   time; judges keep what they have already scored.
 - Roles, teams, new passwords, new codes.
+- Remove someone from the website: their account, vote and scores go; their project
+  stays.
 - Rubric and weights.
 - Disqualify, flag as AI-generated, delete.
 - Results as a spreadsheet file.

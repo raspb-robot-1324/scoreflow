@@ -86,7 +86,7 @@ async function Panel({
     );
   }
 
-  const { event, users, assignments } = snapshot;
+  const { event, users, assignments, judgeScores, peerBallots } = snapshot;
   const projects = [...snapshot.projects].sort(compareBooths);
   const byName = [...users].sort((a, b) => a.name.localeCompare(b.name));
 
@@ -138,6 +138,7 @@ async function Panel({
     }
     case "people": {
       const names = new Map(projects.map((p) => [p.id, p.name]));
+      const voters = new Set(peerBallots.map((ballot) => ballot.voterId));
       return (
         <PeoplePanel
           me={userId}
@@ -147,6 +148,10 @@ async function Panel({
             email,
             role,
             project: projectId && names.get(projectId),
+            teammates: projectId ? users.filter((u) => u.projectId === projectId).length - 1 : 0,
+            scored: judgeScores.filter((score) => score.judgeId === id).length,
+            assigned: assignments.filter((a) => a.judgeId === id).length,
+            voted: voters.has(id),
           }))}
         />
       );

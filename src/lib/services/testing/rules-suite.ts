@@ -137,6 +137,48 @@ export function describeRules(index: number) {
         ).toBe("OWN_ROLE");
       });
 
+      it("removes anyone but yourself, with everything that was theirs", async () => {
+        const boss = await person(store, "admin", event.id);
+        const leaver = await person(store, "participant", event.id);
+        const project = await createTeam(leaver, "Kept");
+        const mate = await person(store, "participant", event.id);
+        await joinTeam(mate, project.joinCode);
+        const voter = await person(store, "voter", event.id);
+        const judge = await person(store, "judge", event.id);
+        const other = await person(store, "admin", event.id);
+        const theirs = eventFixture({ ownerId: other.id });
+        await store.insertEvent(theirs);
+        await organizer.assignJudge(judge.id, project.id);
+        await phase("voting");
+        await store.saveBallot({
+          voterId: voter.id,
+          eventId: event.id,
+          projectIds: [project.id],
+          submittedAt: new Date().toISOString(),
+        });
+        await saveScore(judge, { projectId: project.id, scores: fullScores(7) });
+        const before = (await store.getSnapshot(event.id))!;
+        expect([before.peerBallots, before.judgeScores, before.assignments].map((l) => l.length)).toEqual([1, 1, 1]);
+
+        const remove = (user: User) => errorCode(organizer.removePerson(boss, event.id, user.id));
+        expect(await remove(boss)).toBe("OWN_ACCOUNT");
+        for (const user of [leaver, voter, judge, other]) {
+          expect(await remove(user)).toBe("OK");
+          expect(await store.getUser(user.id)).toBeNull();
+          expect(await remove(user)).toBe("USER_NOT_FOUND");
+        }
+
+        const after = (await store.getSnapshot(event.id))!;
+        expect([after.peerBallots, after.judgeScores, after.assignments]).toEqual([[], [], []]);
+        expect(after.projects.map((p) => p.id)).toEqual([project.id]);
+        expect((await store.listMembers([project.id])).map((m) => m.id)).toEqual([mate.id]);
+        // The event they created carries on without them.
+        expect((await store.getEvent(theirs.id))?.name).toBe(theirs.name);
+        // The email is free again, with none of the old account's rights.
+        const again = await register({ name: "Back", email: other.email, password: "long enough" });
+        expect(again).toMatchObject({ role: "unassigned" });
+      });
+
       it("hides accounts from other events, like the check-in desk's", async () => {
         const admin = await person(store, "admin", event.id);
         const outsider = await person(store, "unassigned");
@@ -148,6 +190,8 @@ export function describeRules(index: number) {
             organizer.setRole(admin, event.id, outsider.id, "voter"),
           ),
         ).toBe("USER_NOT_FOUND");
+        expect(await errorCode(organizer.removePerson(admin, event.id, outsider.id))).toBe("USER_NOT_FOUND");
+        expect(await store.getUser(outsider.id)).not.toBeNull();
       });
     });
 

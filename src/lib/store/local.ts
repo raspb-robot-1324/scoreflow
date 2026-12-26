@@ -190,6 +190,14 @@ export function createLocalStore(
     },
     setPassword: (userId, password) =>
       write((db) => void (db.passwords[userId] = hash(password))),
+    deleteAccount: (userId) =>
+      write((db) => {
+        db.users = db.users.filter((u) => u.id !== userId);
+        delete db.passwords[userId];
+        db.peerBallots = db.peerBallots.filter((b) => b.voterId !== userId);
+        db.assignments = db.assignments.filter((a) => a.judgeId !== userId);
+        db.judgeScores = db.judgeScores.filter((s) => s.judgeId !== userId);
+      }),
 
     listProjects: (eventId) =>
       read((db) => db.projects.filter((p) => p.eventId === eventId)),

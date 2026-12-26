@@ -1,94 +1,84 @@
 import { cookies } from "next/headers";
-import { getUser, readDb } from "./db";
+import { cache } from "react";
+import { getSessionKey } from "./env";
+import { AppError } from "./errors";
+import {
+  createSessionToken,
+  readSessionToken,
+  SESSION_MAX_AGE_SECONDS,
+} from "./session-token";
+import { getStore } from "./store";
 import type { Role, SessionUser } from "./types";
 
-export const SESSION_COOKIE = "bhx_session";
-export const VIEW_AS_COOKIE = "bhx_view_as";
+const SESSION_COOKIE = "bhx_session";
+const VIEW_AS_COOKIE = "bhx_view_as";
 
-const VIEW_AS_ROLES: Role[] = ["participant", "voter", "judge"];
+export const VIEW_AS_ROLES = ["participant", "voter", "judge"] as const;
 
-export function isTrueAdmin(user: SessionUser | null | undefined): boolean {
-  if (!user) return false;
-  return user.trueRole === "admin" || (!user.viewAs && user.role === "admin");
-}
-
-export async function getSessionUser(): Promise<SessionUser | null> {
-  const jar = await cookies();
-  const userId = jar.get(SESSION_COOKIE)?.value;
-  if (!userId) return null;
-  const db = await readDb();
-  const user = getUser(db, userId);
-  if (!user) return null;
-
-  const trueRole = user.role;
-  const rawViewAs = jar.get(VIEW_AS_COOKIE)?.value as Role | undefined;
-  const viewAs =
-    trueRole === "admin" &&
-    rawViewAs &&
-    VIEW_AS_ROLES.includes(rawViewAs)
-      ? rawViewAs
-      : undefined;
-
+function cookieOptions() {
   return {
-    id: user.id,
-    name: user.name,
-    email: user.email,
-    role: viewAs ?? trueRole,
-    trueRole,
-    viewAs,
-    eventId: user.eventId,
-    projectId: user.projectId,
+    httpOnly: true,
+    sameSite: "lax" as const,
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
   };
 }
 
-export async function requireSession(): Promise<SessionUser> {
-  const user = await getSessionUser();
-  if (!user) throw new Error("UNAUTHORIZED");
-  return user;
-}
-
-export async function requireRole(
-  roles: SessionUser["role"][],
-): Promise<SessionUser> {
-  const user = await requireSession();
-  if (!roles.includes(user.role)) throw new Error("FORBIDDEN");
-  return user;
-}
-
-/** Admin actions must use the real account, not a view-as preview. */
-export async function requireTrueAdmin(): Promise<SessionUser> {
-  const user = await requireSession();
-  if (!isTrueAdmin(user)) throw new Error("FORBIDDEN");
-  return user;
-}
-
-export async function setSessionCookie(userId: string) {
+/** The signed-in person, read fresh from the store once per request. */
+export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
   const jar = await cookies();
-  jar.set(SESSION_COOKIE, userId, {
-    httpOnly: true,
-    sameSite: "lax",
-    path: "/",
-  });
+  const token = jar.get(SESSION_COOKIE)?.value;
+  const userId = readSessionToken(token, getSessionKey());
+  if (!userId) return null;
+
+  const user = await (await getStore()).getUser(userId);
+  if (!user) return null;
+
+  const requested = jar.get(VIEW_AS_COOKIE)?.value as Role | undefined;
+  const viewAs =
+    user.role === "admin"
+      ? VIEW_AS_ROLES.find((role) => role === requested)
+      : undefined;
+
+  return { ...user, role: viewAs ?? user.role, trueRole: user.role, viewAs };
+});
+
+export async function requireUser(): Promise<SessionUser> {
+  const user = await getSessionUser();
+  if (!user) throw new AppError("SIGN_IN_REQUIRED");
+  return user;
 }
 
-export async function clearSessionCookie() {
+/** For anything that writes: organizer previews may look but not touch. */
+export async function requireWriter(): Promise<SessionUser> {
+  const user = await requireUser();
+  if (user.viewAs) throw new AppError("PREVIEW_READ_ONLY");
+  return user;
+}
+
+export async function requireOrganizer(): Promise<SessionUser> {
+  const user = await requireWriter();
+  if (user.role !== "admin") throw new AppError("ORGANIZERS_ONLY");
+  return user;
+}
+
+export async function startSession(userId: string) {
+  const jar = await cookies();
+  jar.set(SESSION_COOKIE, createSessionToken(userId, getSessionKey()), {
+    ...cookieOptions(),
+    maxAge: SESSION_MAX_AGE_SECONDS,
+  });
+  jar.delete(VIEW_AS_COOKIE);
+}
+
+export async function endSession() {
   const jar = await cookies();
   jar.delete(SESSION_COOKIE);
   jar.delete(VIEW_AS_COOKIE);
 }
 
-export async function setViewAsCookie(role: Role | null) {
+export async function setViewAs(role: Role | null) {
   const jar = await cookies();
-  if (!role) {
-    jar.delete(VIEW_AS_COOKIE);
-    return;
-  }
-  if (!VIEW_AS_ROLES.includes(role)) {
-    throw new Error("Invalid view-as role");
-  }
-  jar.set(VIEW_AS_COOKIE, role, {
-    httpOnly: true,
-    sameSite: "lax",
-    path: "/",
-  });
+  if (role) jar.set(VIEW_AS_COOKIE, role, cookieOptions());
+  else jar.delete(VIEW_AS_COOKIE);
 }

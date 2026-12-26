@@ -1,83 +1,79 @@
-import { getSessionUser } from "@/lib/auth";
-import { getUserEvent, readDb } from "@/lib/db";
-import {
-  buildLeaderboard,
-  buildPublicChoiceLeaderboard,
-} from "@/lib/scoring";
+import { requireUser } from "@/lib/auth";
+import { AppError } from "@/lib/errors";
+import { primaryEvent } from "@/lib/events";
+import { route } from "@/lib/http";
+import { canSeeResults } from "@/lib/phase-access";
+import { buildResults } from "@/lib/scoring";
+import { getStore } from "@/lib/store";
 
-export async function GET(request: Request) {
-  const user = await getSessionUser();
-  if (!user || (user.role !== "admin" && user.role !== "judge")) {
-    return new Response("Forbidden", { status: 403 });
-  }
+/** Quotes a cell, and stops spreadsheets from running it as a formula. */
+function cell(value: string | number | null): string {
+  if (typeof value === "number") return String(value);
+  const text = value ?? "";
+  const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+  return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+}
 
-  const db = await readDb();
-  const url = new URL(request.url);
-  const eventId =
-    url.searchParams.get("eventId") ||
-    user.eventId ||
-    getUserEvent(db, user)?.id;
-  if (!eventId) {
-    return new Response("No event", { status: 404 });
-  }
+export const GET = route(async () => {
+  const user = await requireUser();
+  if (!canSeeResults(user)) throw new AppError("FORBIDDEN");
 
-  const rows = buildLeaderboard(db, eventId);
-  const publicChoiceRows = buildPublicChoiceLeaderboard(db, eventId);
-  const publicChoiceRankById = new Map<string, string>();
-  publicChoiceRows.forEach((row, index) => {
-    publicChoiceRankById.set(
-      row.project.id,
-      row.disqualified ? "" : String(index + 1),
-    );
-  });
+  const store = await getStore();
+  const eventId = user.eventId ?? primaryEvent(await store.listEvents())?.id;
+  const snapshot = eventId ? await store.getSnapshot(eventId) : null;
+  if (!snapshot) throw new AppError("EVENT_NOT_FOUND");
 
-  const header = [
-    "judge_rank",
-    "public_choice_rank",
-    "project",
-    "tagline",
-    "judge_avg",
-    "judges_completed",
-    "judges_assigned",
-    "public_choice_points",
-    "public_choice_votes",
-    "vetoed",
-    "ai_flagged",
-    "github",
-    "website",
+  const { judges, publicChoice } = buildResults(snapshot);
+  const projects = new Map(snapshot.projects.map((p) => [p.id, p]));
+  const rows = [
+    [
+      "judge_rank",
+      "public_choice_rank",
+      "booth",
+      "project",
+      "team",
+      "judge_average",
+      "judges_done",
+      "judges_assigned",
+      "public_choice_votes",
+      "public_choice_points",
+      "disqualified",
+      "ai_flagged",
+      "github",
+      "website",
+    ],
+    ...judges.map((entry) => {
+      const project = projects.get(entry.projectId)!;
+      const team = [
+        ...snapshot.users.filter((u) => u.projectId === project.id).map((u) => u.name),
+        ...project.memberNames,
+      ];
+      return [
+        entry.rank,
+        publicChoice.find((p) => p.projectId === entry.projectId)?.rank ?? null,
+        project.boothNumber ?? "",
+        project.name,
+        team.join("; "),
+        entry.judgeScore,
+        entry.judgesCompleted,
+        entry.judgesAssigned,
+        entry.peerVotes,
+        entry.peerPoints,
+        entry.disqualified ? "yes" : "no",
+        project.aiFlagged ? "yes" : "no",
+        project.githubUrl,
+        project.websiteUrl,
+      ];
+    }),
   ];
 
-  const lines = [header.join(",")];
-  rows.forEach((row, index) => {
-    const judgeRank = row.disqualified ? "" : String(index + 1);
-    const publicChoiceRank = publicChoiceRankById.get(row.project.id) ?? "";
-    const cells = [
-      judgeRank,
-      publicChoiceRank,
-      csv(row.project.name),
-      csv(row.project.tagline),
-      row.judgeScore.toFixed(2),
-      row.judgesCompleted,
-      row.judgesAssigned,
-      row.peerPoints,
-      row.peerVotes,
-      row.project.vetoed ? "yes" : "no",
-      row.project.aiFlagged ? "yes" : "no",
-      csv(row.project.githubUrl),
-      csv(row.project.websiteUrl || ""),
-    ];
-    lines.push(cells.join(","));
-  });
-
-  return new Response(lines.join("\n"), {
+  // The BOM makes Excel read accents correctly.
+  const csv = `\uFEFF${rows.map((row) => row.map(cell).join(",")).join("\r\n")}`;
+  return new Response(csv, {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
-      "Content-Disposition": `attachment; filename="brebeufhx-leaderboard-${eventId}.csv"`,
+      "Content-Disposition": `attachment; filename="${snapshot.event.slug || "event"}-results.csv"`,
+      "Cache-Control": "private, no-store",
     },
   });
-}
-
-function csv(value: string): string {
-  if (/[",\n]/.test(value)) return `"${value.replace(/"/g, '""')}"`;
-  return value;
-}
+});

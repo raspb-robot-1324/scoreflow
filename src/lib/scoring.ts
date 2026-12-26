@@ -1,158 +1,127 @@
 import type {
-  AppDatabase,
+  CheckResult,
   EventConfig,
+  EventSnapshot,
   JudgeScore,
   LeaderboardEntry,
-  OrganizerChecklist,
-  PeerBallot,
-  Project,
   ProjectChecks,
-  Role,
   RubricCriterion,
 } from "./types";
 
-export function peerPointsForProject(
-  projectId: string,
-  ballots: PeerBallot[],
-  pointsPerVote: number,
-): { votes: number; points: number } {
-  let votes = 0;
-  for (const ballot of ballots) {
-    if (ballot.projectIds.includes(projectId)) votes += 1;
-  }
-  return { votes, points: votes * pointsPerVote };
-}
-
+/** Weighted rubric result out of 100. */
 export function computeJudgeScore(
   scores: Record<string, number>,
   rubric: RubricCriterion[],
 ): number {
-  if (rubric.length === 0) return 0;
   let weighted = 0;
   let totalWeight = 0;
   for (const criterion of rubric) {
     const raw = scores[criterion.id];
-    if (typeof raw !== "number" || Number.isNaN(raw)) continue;
+    if (typeof raw !== "number" || !Number.isFinite(raw)) continue;
     const clamped = Math.max(0, Math.min(criterion.maxScore, raw));
-    const normalized = criterion.maxScore > 0 ? clamped / criterion.maxScore : 0;
-    weighted += normalized * criterion.weight;
+    weighted += (clamped / criterion.maxScore) * criterion.weight;
     totalWeight += criterion.weight;
   }
-  if (totalWeight === 0) return 0;
-  return (weighted / totalWeight) * 100;
+  return totalWeight === 0 ? 0 : (weighted / totalWeight) * 100;
 }
 
-export function averageJudgeScore(
-  projectId: string,
-  judgeScores: JudgeScore[],
-  rubric: RubricCriterion[],
-): { average: number; completed: number } {
-  const relevant = judgeScores.filter((s) => s.projectId === projectId);
-  if (relevant.length === 0) return { average: 0, completed: 0 };
-  const sum = relevant.reduce(
-    (acc, s) => acc + computeJudgeScore(s.scores, rubric),
-    0,
+/** What gets compared and displayed. Two teams both showing 84.5 are tied. */
+export function roundScore(score: number): number {
+  return Math.round(score * 10) / 10;
+}
+
+/**
+ * Ballots and scores count only while their author still has the right role, so
+ * correcting someone who used the wrong code also corrects the results.
+ */
+export function countedBallots(snapshot: EventSnapshot) {
+  const voters = new Set(
+    snapshot.users.filter((u) => u.role === "voter").map((u) => u.id),
   );
-  return { average: sum / relevant.length, completed: relevant.length };
+  return snapshot.peerBallots.filter((b) => voters.has(b.voterId));
 }
 
-export function buildLeaderboard(
-  db: AppDatabase,
-  eventId: string,
-): LeaderboardEntry[] {
-  const event = db.events.find((e) => e.id === eventId);
-  if (!event) return [];
+export function countedScores(snapshot: EventSnapshot): JudgeScore[] {
+  const judges = new Set(
+    snapshot.users
+      .filter((u) => u.role === "judge" || u.role === "admin")
+      .map((u) => u.id),
+  );
+  return snapshot.judgeScores.filter((s) => judges.has(s.judgeId));
+}
 
-  const projects = db.projects.filter((p) => p.eventId === eventId);
-  const peerBallots = db.peerBallots.filter((b) => b.eventId === eventId);
+function rank(
+  entries: LeaderboardEntry[],
+  value: (entry: LeaderboardEntry) => number,
+  names: Map<string, string>,
+): LeaderboardEntry[] {
+  const byName = (a: LeaderboardEntry, b: LeaderboardEntry) =>
+    (names.get(a.projectId) ?? "").localeCompare(names.get(b.projectId) ?? "");
+  const sorted = [...entries].sort((a, b) => {
+    if (a.disqualified !== b.disqualified) return a.disqualified ? 1 : -1;
+    return value(b) - value(a) || byName(a, b);
+  });
+  const eligible = sorted.filter((e) => !e.disqualified && value(e) > 0);
+  return sorted.map((entry) => {
+    if (entry.disqualified || value(entry) <= 0) {
+      return { ...entry, rank: null, tied: false };
+    }
+    const own = value(entry);
+    return {
+      ...entry,
+      rank: 1 + eligible.filter((e) => value(e) > own).length,
+      tied: eligible.filter((e) => value(e) === own).length > 1,
+    };
+  });
+}
+
+/** Two independent rankings: judges' rubric, and Public's Choice. */
+export function buildResults(snapshot: EventSnapshot): {
+  judges: LeaderboardEntry[];
+  publicChoice: LeaderboardEntry[];
+} {
+  const { event, projects, assignments } = snapshot;
+  const ballots = countedBallots(snapshot);
+  const scores = countedScores(snapshot);
 
   const entries: LeaderboardEntry[] = projects.map((project) => {
-    const peer = peerPointsForProject(
-      project.id,
-      peerBallots,
-      event.peerVotePoints,
+    const own = scores.filter((s) => s.projectId === project.id);
+    const total = own.reduce(
+      (sum, s) => sum + computeJudgeScore(s.scores, event.rubric),
+      0,
     );
-    const assigned = db.assignments.filter((a) => a.projectId === project.id);
-    const judge = averageJudgeScore(project.id, db.judgeScores, event.rubric);
-
-    // Judges' ranking is independent from Public's Choice (independent voters).
-    const totalScore = project.vetoed ? 0 : judge.average;
-
+    const votes = ballots.filter((b) => b.projectIds.includes(project.id)).length;
+    // Someone may have scored without an assignment (an organizer): count them.
+    const judges = new Set([
+      ...assignments.filter((a) => a.projectId === project.id).map((a) => a.judgeId),
+      ...own.map((s) => s.judgeId),
+    ]);
     return {
-      project,
-      peerPoints: peer.points,
-      peerVotes: peer.votes,
-      judgeScore: judge.average,
-      judgeScoreNormalized: judge.average,
-      totalScore,
-      judgesCompleted: judge.completed,
-      judgesAssigned: assigned.length,
+      projectId: project.id,
+      rank: null,
+      tied: false,
+      judgeScore: own.length ? roundScore(total / own.length) : 0,
+      judgesCompleted: own.length,
+      judgesAssigned: judges.size,
+      peerVotes: votes,
+      peerPoints: votes * event.peerVotePoints,
       disqualified: project.vetoed,
     };
   });
 
-  return entries.sort((a, b) => {
-    if (a.disqualified !== b.disqualified) return a.disqualified ? 1 : -1;
-    if (b.judgeScore !== a.judgeScore) return b.judgeScore - a.judgeScore;
-    if (b.judgesCompleted !== a.judgesCompleted) {
-      return b.judgesCompleted - a.judgesCompleted;
-    }
-    return a.project.name.localeCompare(b.project.name);
-  });
+  const names = new Map(projects.map((p) => [p.id, p.name]));
+  return {
+    judges: rank(entries, (e) => e.judgeScore, names),
+    publicChoice: rank(entries, (e) => e.peerPoints, names),
+  };
 }
 
-export function buildPublicChoiceLeaderboard(
-  db: AppDatabase,
-  eventId: string,
-): LeaderboardEntry[] {
-  return buildLeaderboard(db, eventId).sort((a, b) => {
-    if (a.disqualified !== b.disqualified) return a.disqualified ? 1 : -1;
-    if (b.peerPoints !== a.peerPoints) return b.peerPoints - a.peerPoints;
-    if (b.peerVotes !== a.peerVotes) return b.peerVotes - a.peerVotes;
-    return a.project.name.localeCompare(b.project.name);
-  });
-}
-
-export function validatePeerBallot(
-  voterId: string,
-  projectIds: string[],
-  db: AppDatabase,
-): string | null {
-  const voter = db.users.find((u) => u.id === voterId);
-  if (!voter) return "Voter not found.";
-  if (voter.role !== "voter") {
-    return "Only the voting track can cast peer votes — presenters cannot vote.";
-  }
-  if (!voter.eventId) return "Join an event with a voter code first.";
-
-  const event = db.events.find((e) => e.id === voter.eventId);
-  if (!event) return "Event not found.";
-  if (event.phase !== "voting") {
-    if (event.phase === "judging") {
-      return "Voting is closed. The event is in the judging phase.";
-    }
-    return "Peer voting is only open during the voting phase.";
-  }
-  if (projectIds.length !== event.peerVoteLimit) {
-    return `Select exactly ${event.peerVoteLimit} projects (top ${event.peerVoteLimit}).`;
-  }
-  const unique = new Set(projectIds);
-  if (unique.size !== projectIds.length) {
-    return "Duplicate projects in ballot are not allowed.";
-  }
-
-  for (const id of projectIds) {
-    const project = db.projects.find((p) => p.id === id);
-    if (!project || project.eventId !== event.id) {
-      return `Unknown project for this event: ${id}`;
-    }
-    if (project.vetoed) return `Cannot vote for vetoed project: ${project.name}`;
-    // Presenters shouldn't be voters, but double-block team membership.
-    if (project.memberIds.includes(voterId)) {
-      return "You cannot vote for a project you belong to.";
-    }
-  }
-  return null;
+/** How many picks a ballot needs: the event limit, or fewer if there are fewer projects. */
+export function requiredPicks(
+  event: Pick<EventConfig, "peerVoteLimit">,
+  votableCount: number,
+): number {
+  return Math.min(event.peerVoteLimit, votableCount);
 }
 
 export function defaultRubric(): RubricCriterion[] {
@@ -195,52 +164,22 @@ export function defaultRubric(): RubricCriterion[] {
   ];
 }
 
+const NOT_CHECKED: CheckResult = {
+  status: "pending",
+  code: "notChecked",
+  message: "Not checked yet.",
+};
+
 export function emptyChecks(): ProjectChecks {
-  return {
-    github: { status: "pending", message: "Not checked yet." },
-    submission: { status: "pending", message: "Not checked yet." },
-    website: { status: "pending", message: "Not checked yet." },
-    ci: { status: "pending", message: "Not checked yet." },
-  };
+  return { github: NOT_CHECKED, website: NOT_CHECKED, ci: NOT_CHECKED };
 }
 
-export function canEditProject(
-  project: Project,
-  userId: string,
-  phase: EventConfig["phase"],
-  role?: Role,
-): boolean {
-  if (role === "admin") return true;
-  if (!project.memberIds.includes(userId)) return false;
-  return phase === "submission";
-}
-
-export function buildOrganizerChecklist(
-  db: AppDatabase,
-  eventId: string,
-): OrganizerChecklist {
-  const event = db.events.find((e) => e.id === eventId);
-  const users = db.users.filter((u) => u.eventId === eventId);
-  const projects = db.projects.filter((p) => p.eventId === eventId);
-  const projectIds = new Set(projects.map((p) => p.id));
-  const assignments = db.assignments.filter((a) => projectIds.has(a.projectId));
-
+/** Stored checks may be missing keys or predate message codes. */
+export function normalizeChecks(raw: unknown): ProjectChecks {
+  const checks = (raw ?? {}) as Partial<ProjectChecks>;
   return {
-    hasEvent: Boolean(event),
-    eventNamed: Boolean(event?.name?.trim()),
-    codesReady: Boolean(
-      event?.participantJoinCode &&
-        event?.voterJoinCode &&
-        event?.judgeInviteCode,
-    ),
-    hasParticipants: users.some((u) => u.role === "participant"),
-    hasVoters: users.some((u) => u.role === "voter"),
-    hasJudges: users.some((u) => u.role === "judge"),
-    hasProjects: projects.length > 0,
-    hasAssignments: assignments.length > 0,
-    rubricReady: (event?.rubric.length ?? 0) > 0,
-    phaseOpen: Boolean(
-      event && event.phase !== "draft" && event.phase !== "closed",
-    ),
+    github: checks.github ?? NOT_CHECKED,
+    website: checks.website ?? NOT_CHECKED,
+    ci: checks.ci ?? NOT_CHECKED,
   };
 }

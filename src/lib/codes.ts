@@ -1,48 +1,53 @@
-import { randomBytes } from "crypto";
-import type { AppDatabase, EventConfig, Role } from "./types";
+import { randomInt } from "crypto";
+import type { EventConfig, Role } from "./types";
 
-export function makeCode(prefix: string): string {
-  return `${prefix}-${randomBytes(2).toString("hex").toUpperCase()}`;
+/** No 0/O, 1/I/L: these get read aloud and typed on phones. */
+const ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
+
+function randomCode(length: number): string {
+  return Array.from({ length }, () => ALPHABET[randomInt(ALPHABET.length)]).join("");
 }
+
+/** Six characters is about 900 million combinations. */
+export const makeTrackCode = (prefix: string) => `${prefix}-${randomCode(6)}`;
+/** Organizer codes hand over the whole event, so they are longer. */
+export const makeOrganizerCode = () => `ORG-${randomCode(10)}`;
+export const makeTeamCode = () => `TEAM-${randomCode(5)}`;
+/** Read out loud at the help desk, then changed or thrown away. */
+export const makeTemporaryPassword = () =>
+  `${randomCode(4)}-${randomCode(4)}`.toLowerCase();
 
 export function normalizeCode(code: string): string {
   return code.trim().toUpperCase().replace(/\s+/g, "");
 }
 
-export type CodeKind = "participant" | "voter" | "judge" | "organizer";
+export type JoinableRole = Exclude<Role, "unassigned">;
 
 export function resolveJoinCode(
-  db: AppDatabase,
+  events: EventConfig[],
   rawCode: string,
-): { event: EventConfig; kind: CodeKind } | null {
+): { event: EventConfig; role: JoinableRole } | null {
   const code = normalizeCode(rawCode);
-  for (const event of db.events) {
-    if (normalizeCode(event.participantJoinCode) === code) {
-      return { event, kind: "participant" };
-    }
-    if (normalizeCode(event.voterJoinCode) === code) {
-      return { event, kind: "voter" };
-    }
-    if (normalizeCode(event.judgeInviteCode) === code) {
-      return { event, kind: "judge" };
-    }
-    if (normalizeCode(event.organizerJoinCode) === code) {
-      return { event, kind: "organizer" };
-    }
+  if (!code) return null;
+  for (const event of events) {
+    const tracks: [string, JoinableRole][] = [
+      [event.participantJoinCode, "participant"],
+      [event.voterJoinCode, "voter"],
+      [event.judgeInviteCode, "judge"],
+      [event.organizerJoinCode, "admin"],
+    ];
+    // An unset code must never match, whatever was typed.
+    const match = tracks.find(([own]) => own && normalizeCode(own) === code);
+    if (match) return { event, role: match[1] };
   }
   return null;
-}
-
-export function roleForCodeKind(kind: CodeKind): Role {
-  if (kind === "participant") return "participant";
-  if (kind === "voter") return "voter";
-  if (kind === "organizer") return "admin";
-  return "judge";
 }
 
 export function slugify(name: string): string {
   return (
     name
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/^-|-$/g, "")

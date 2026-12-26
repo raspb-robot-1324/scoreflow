@@ -1,344 +1,64 @@
-"use client";
-
-import { useEffect, useMemo, useState } from "react";
+import type { Metadata } from "next";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { SiteHeader } from "@/components/site-header";
-import { CheckBadges } from "@/components/check-badges";
-import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import { Badge } from "@/components/ui/badge";
-import { useI18n } from "@/lib/i18n";
-import type {
-  JudgeScore,
-  Project,
-  RubricCriterion,
-  SessionUser,
-} from "@/lib/types";
+import { RouteList } from "@/components/judging/route-list";
+import { ClosedScreen } from "@/components/shell/closed-screen";
+import { Page } from "@/components/shell/page";
+import { Progress } from "@/components/ui/progress";
+import { Window } from "@/components/ui/window";
+import { getTranslator } from "@/lib/i18n/server";
+import { loadRoute } from "@/lib/judge-route";
+import { canScore } from "@/lib/phase-access";
+import { requireViewer } from "@/lib/viewer";
 
-export default function JudgePage() {
-  const router = useRouter();
-  const { t } = useI18n();
-  const [user, setUser] = useState<SessionUser | null>(null);
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [rubric, setRubric] = useState<RubricCriterion[]>([]);
-  const [scores, setScores] = useState<JudgeScore[]>([]);
-  const [activeId, setActiveId] = useState<string | null>(null);
-  const [form, setForm] = useState<Record<string, number>>({});
-  const [notes, setNotes] = useState("");
-  const [message, setMessage] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getTranslator())("nav.judge") };
+}
 
-  async function load() {
-    const session = await fetch("/api/session").then((r) => r.json());
-    if (!session.user) {
-      router.replace("/login");
-      return;
-    }
-    if (session.user.role !== "judge" && session.user.role !== "admin") {
-      setUser(session.user);
-      setError(t("common.error"));
-      setLoading(false);
-      return;
-    }
-    setUser(session.user);
-    const res = await fetch("/api/judge");
-    const data = await res.json();
-    if (!res.ok) {
-      setError(data.error || t("common.error"));
-      setLoading(false);
-      return;
-    }
-    if (!data.projects) {
-      setError(data.error || t("common.error"));
-      setLoading(false);
-      return;
-    }
-    setProjects(data.projects);
-    setRubric(data.rubric ?? []);
-    setScores(data.scores ?? []);
-    const first = data.projects[0]?.id ?? null;
-    setActiveId(first);
-    setLoading(false);
-  }
+export default async function JudgePage() {
+  const [t, { user, event }] = await Promise.all([
+    getTranslator(),
+    requireViewer(["judge", "admin"], "/judge"),
+  ]);
+  if (event?.phase === "closed" && user.role === "judge") return <ClosedScreen />;
 
-  useEffect(() => {
-    load().catch(() => {
-      setError(t("common.error"));
-      setLoading(false);
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [router]);
+  const stops = event ? await loadRoute(event, user.id) : [];
+  const toScore = stops.filter((stop) => !stop.vetoed);
+  const done = toScore.filter((stop) => stop.score !== null).length;
+  const next = toScore.find((stop) => stop.score === null);
+  const open = canScore(event?.phase, user);
 
-  const active = useMemo(
-    () => projects.find((p) => p.id === activeId) ?? null,
-    [projects, activeId],
-  );
-
-  const progress = useMemo(() => {
-    const scoredIds = new Set(
-      scores
-        .filter((s) => user?.role === "admin" || s.judgeId === user?.id)
-        .map((s) => s.projectId),
+  if (stops.length === 0) {
+    return (
+      <Page title={t("nav.judge")}>
+        <Window title={t("judge.none.title")} className="max-w-[560px]">
+          <p>{t("judge.none.text")}</p>
+        </Window>
+      </Page>
     );
-    const done = projects.filter((p) => scoredIds.has(p.id)).length;
-    const total = projects.length;
-    const nextUnscored =
-      projects.find((p) => !scoredIds.has(p.id))?.id ?? null;
-    return { done, total, pct: total ? Math.round((done / total) * 100) : 0, nextUnscored };
-  }, [projects, scores, user?.id, user?.role]);
-
-  useEffect(() => {
-    if (!active) return;
-    const existing = scores.find(
-      (s) => s.projectId === active.id && s.judgeId === user?.id,
-    );
-    if (existing) {
-      setForm({ ...existing.scores });
-      setNotes(existing.notes || "");
-    } else {
-      const blank: Record<string, number> = {};
-      for (const c of rubric) blank[c.id] = Math.round(c.maxScore / 2);
-      setForm(blank);
-      setNotes("");
-    }
-  }, [active, scores, rubric, user?.id]);
-
-  async function save() {
-    if (!active) return;
-    setSaving(true);
-    setError(null);
-    setMessage(null);
-    try {
-      const res = await fetch("/api/judge", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          projectId: active.id,
-          scores: form,
-          notes,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Could not save score");
-      setMessage(`Score saved (normalized ${data.total.toFixed(1)} / 100).`);
-      await load();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Save failed");
-    } finally {
-      setSaving(false);
-    }
   }
 
   return (
-    <div className="min-h-screen">
-      <SiteHeader user={user} />
-      <main className="mx-auto max-w-6xl px-4 py-8 md:px-6">
-        <h1 className="font-display text-3xl font-bold text-sky-950 md:text-4xl">
-          {t("judge.title")}
-        </h1>
-        <p className="mt-2 max-w-2xl text-sky-900/70">{t("judge.blurb")}</p>
-
-        {!loading && projects.length > 0 && (
-          <div className="mt-6 rounded-2xl border border-sky-100 bg-white/80 p-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <p className="text-sm font-medium text-sky-900">
-                  {t("judge.progress")}
-                </p>
-                <p className="text-xs text-sky-800/65">
-                  {progress.done} {t("judge.done")} ·{" "}
-                  {progress.total - progress.done} {t("judge.remaining")}
-                </p>
-              </div>
-              {progress.nextUnscored && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setActiveId(progress.nextUnscored)}
-                >
-                  {t("judge.next")}
-                </Button>
-              )}
-            </div>
-            <div className="mt-3 h-2 overflow-hidden rounded-full bg-sky-100">
-              <div
-                className="h-full rounded-full bg-sky-600 transition-all duration-500"
-                style={{ width: `${progress.pct}%` }}
-              />
-            </div>
-          </div>
-        )}
-
-        {loading && (
-          <p className="mt-8 text-sky-800/70">{t("judge.loading")}</p>
-        )}
-        {error && (
-          <p className="mt-6 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
-            {error}
+    <Page title={t("nav.judge")}>
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_330px]">
+        <Window title={t("judge.route")}>
+          <RouteList judgeId={user.id} stops={stops} open={open} />
+        </Window>
+        <Window title={t("judge.progress")} className="max-lg:row-start-1">
+          <p className="mb-2.5 leading-snug">
+            {!open
+              ? t("judge.notYet")
+              : next
+                ? t("judge.doneOf", { done, total: toScore.length })
+                : t("judge.allDone")}
           </p>
-        )}
-        {message && (
-          <p className="mt-6 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
-            {message}
-          </p>
-        )}
-
-        {!loading && projects.length === 0 && !error && (
-          <p className="mt-8 text-sky-800/70">{t("judge.empty")}</p>
-        )}
-
-        {projects.length > 0 && (
-          <div className="mt-8 grid gap-6 lg:grid-cols-[280px_1fr]">
-            <aside className="space-y-2">
-              {projects.map((project) => {
-                const done = scores.some(
-                  (s) =>
-                    s.projectId === project.id &&
-                    (user?.role === "admin" || s.judgeId === user?.id),
-                );
-                return (
-                  <button
-                    key={project.id}
-                    type="button"
-                    onClick={() => setActiveId(project.id)}
-                    className={`w-full rounded-xl border px-3 py-3 text-left ${
-                      activeId === project.id
-                        ? "border-sky-500 bg-white shadow"
-                        : "border-sky-200 bg-white/60 hover:border-sky-300"
-                    }`}
-                  >
-                    <p className="font-medium text-sky-950">{project.name}</p>
-                    <p className="mt-1 text-xs text-sky-700/65">
-                      {project.boothNumber
-                        ? `${t("gallery.booth")} ${project.boothNumber} · `
-                        : ""}
-                      {done ? t("judge.scored") : t("judge.needsScore")}
-                    </p>
-                  </button>
-                );
-              })}
-            </aside>
-
-            {active && (
-              <section className="bhx-panel p-5 md:p-6">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <h2 className="font-display text-2xl font-semibold text-sky-950">
-                      {active.name}
-                    </h2>
-                    <p className="mt-1 text-sm text-sky-800/75">{active.tagline}</p>
-                  </div>
-                  <div className="flex gap-2">
-                    {active.vetoed && (
-                      <Badge className="bg-rose-600 text-white">Vetoed</Badge>
-                    )}
-                    {active.aiFlagged && (
-                      <Badge className="bg-amber-500 text-white">AI flagged</Badge>
-                    )}
-                  </div>
-                </div>
-
-                <div className="mt-4">
-                  <CheckBadges checks={active.checks} />
-                </div>
-
-                <p className="mt-3 text-sm text-sky-900/75">{active.description}</p>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {active.tags?.map((tag) => (
-                    <Badge
-                      key={tag}
-                      variant="outline"
-                      className="border-sky-200 text-sky-800"
-                    >
-                      #{tag}
-                    </Badge>
-                  ))}
-                </div>
-                <div className="mt-3 flex flex-wrap gap-3 text-sm">
-                  <a className="text-sky-700 hover:underline" href={active.githubUrl} target="_blank" rel="noreferrer">
-                    GitHub
-                  </a>
-                  {active.websiteUrl && (
-                    <a className="text-sky-700 hover:underline" href={active.websiteUrl} target="_blank" rel="noreferrer">
-                      Website
-                    </a>
-                  )}
-                  {active.videoUrl && (
-                    <a className="text-sky-700 hover:underline" href={active.videoUrl} target="_blank" rel="noreferrer">
-                      Video
-                    </a>
-                  )}
-                  <Link className="text-sky-700 hover:underline" href={`/projects/${active.id}`}>
-                    {t("judge.fullWriteup")}
-                  </Link>
-                </div>
-
-                {active.vetoed ? (
-                  <p className="mt-6 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">
-                    {t("judge.vetoed")}
-                  </p>
-                ) : (
-                  <div className="mt-6 space-y-5">
-                    {rubric.map((criterion) => (
-                      <div key={criterion.id}>
-                        <div className="mb-2 flex items-end justify-between gap-3">
-                          <div>
-                            <Label className="text-sky-950">{criterion.name}</Label>
-                            <p className="text-xs text-sky-800/65">
-                              {criterion.description} · weight {criterion.weight}
-                            </p>
-                          </div>
-                          <span className="text-sm font-semibold text-sky-800">
-                            {form[criterion.id] ?? 0}/{criterion.maxScore}
-                          </span>
-                        </div>
-                        <input
-                          type="range"
-                          min={0}
-                          max={criterion.maxScore}
-                          step={1}
-                          value={form[criterion.id] ?? 0}
-                          onChange={(e) =>
-                            setForm((prev) => ({
-                              ...prev,
-                              [criterion.id]: Number(e.target.value),
-                            }))
-                          }
-                          className="w-full accent-sky-600"
-                        />
-                      </div>
-                    ))}
-
-                    <div>
-                      <Label htmlFor="notes">{t("judge.notes")}</Label>
-                      <Textarea
-                        id="notes"
-                        className="mt-2"
-                        value={notes}
-                        onChange={(e) => setNotes(e.target.value)}
-                        placeholder={t("judge.notesPlaceholder")}
-                      />
-                    </div>
-
-                    <Button
-                      onClick={save}
-                      disabled={saving}
-                      className="bg-sky-700 text-white hover:bg-sky-800"
-                    >
-                      {saving ? t("judge.saving") : t("judge.save")}
-                    </Button>
-                  </div>
-                )}
-              </section>
-            )}
-          </div>
-        )}
-      </main>
-    </div>
+          <Progress value={done} max={toScore.length} label={t("judge.progress")} />
+          {open && next && (
+            <Link href={`/judge/${next.id}`} className="btn mt-4 w-full">
+              {next.booth ? t("judge.nextBooth", { booth: next.booth }) : t("judge.next", { name: next.name })}
+            </Link>
+          )}
+        </Window>
+      </div>
+    </Page>
   );
 }

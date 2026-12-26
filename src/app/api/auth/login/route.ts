@@ -1,84 +1,26 @@
-import { NextResponse } from "next/server";
-import { setSessionCookie } from "@/lib/auth";
-import { readDb, usingSupabase } from "@/lib/db";
-import { createDataSupabase } from "@/lib/supabase/server";
+import { startSession } from "@/lib/auth";
+import { clientAddress, readBody, route } from "@/lib/http";
+import { limitAttempts } from "@/lib/rate-limit";
+import { loginSchema } from "@/lib/schemas";
+import { joinTrack } from "@/lib/services/membership";
+import { AppError } from "@/lib/errors";
+import { getStore } from "@/lib/store";
 
-/** Email login — password required when Supabase is configured. */
-export async function POST(request: Request) {
-  const body = (await request.json()) as { email?: string; password?: string };
-  const email = body.email?.trim().toLowerCase();
-  const password = body.password?.trim();
-  if (!email) {
-    return NextResponse.json({ error: "Email required" }, { status: 400 });
-  }
+const FIVE_MINUTES = 5 * 60_000;
 
-  if (usingSupabase() && password) {
-    const sb = createDataSupabase();
-    const { data, error } = await sb.auth.signInWithPassword({
-      email,
-      password,
-    });
-    if (error || !data.user) {
-      return NextResponse.json(
-        { error: error?.message || "Invalid email or password" },
-        { status: 401 },
-      );
-    }
-    const { data: profile } = await sb
-      .from("profiles")
-      .select("*")
-      .eq("id", data.user.id)
-      .maybeSingle();
+export const POST = route(async (request) => {
+  const { email, password, code } = await readBody(request, loginSchema);
+  // Per account and per address: the address limit is generous because the
+  // whole event shares one school network.
+  limitAttempts(`login:${email}`, 10, FIVE_MINUTES);
+  limitAttempts(`login-from:${clientAddress(request)}`, 300, FIVE_MINUTES);
 
-    await setSessionCookie(data.user.id);
-    return NextResponse.json({
-      user: {
-        id: data.user.id,
-        name: profile?.name ?? email.split("@")[0],
-        email: profile?.email ?? email,
-        role: profile?.role ?? "unassigned",
-        eventId: profile?.event_id ?? undefined,
-        projectId: profile?.project_id ?? undefined,
-      },
-      backend: "supabase",
-    });
-  }
+  const store = await getStore();
+  const user = await store.getUser(await store.verifyPassword(email, password));
+  if (!user) throw new AppError("USER_NOT_FOUND");
+  await startSession(user.id);
 
-  const db = await readDb();
-  const user = db.users.find((u) => u.email.toLowerCase() === email);
-  if (!user) {
-    return NextResponse.json(
-      { error: "No account found. Create one first." },
-      { status: 404 },
-    );
-  }
-
-  if (usingSupabase() && !password) {
-    // Demo / passwordless fallback against seeded profiles
-    await setSessionCookie(user.id);
-    return NextResponse.json({
-      user: {
-        id: user.id,
-        name: user.name,
-        email: user.email,
-        role: user.role,
-        eventId: user.eventId,
-        projectId: user.projectId,
-      },
-      backend: "supabase-demo",
-    });
-  }
-
-  await setSessionCookie(user.id);
-  return NextResponse.json({
-    user: {
-      id: user.id,
-      name: user.name,
-      email: user.email,
-      role: user.role,
-      eventId: user.eventId,
-      projectId: user.projectId,
-    },
-    backend: "local",
-  });
-}
+  // Being in another track already is fine here: just sign them in as they are.
+  const joined = code ? await joinTrack(user, code).catch(() => user) : user;
+  return { role: joined.role };
+});

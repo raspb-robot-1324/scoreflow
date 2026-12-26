@@ -1,205 +1,111 @@
+import type { CheckResult } from "../types";
+import { parseGitHubUrl } from "./github-url";
+
+const TIMEOUT_MS = 8000;
+
+const at = (result: Omit<CheckResult, "checkedAt">): CheckResult => ({
+  ...result,
+  checkedAt: new Date().toISOString(),
+});
+
 /**
- * GitHub repository validator — adapted from Hack Club Podium.
- * Instant: URL shape. Live: GitHub REST API existence check.
+ * Is the repository there and public? Asks github.com itself rather than the
+ * API: the API allows 60 calls an hour per address without a token, which a room
+ * full of teams saving at the deadline would use up in a minute.
  */
-
-export const GITHUB_URL_PATTERN =
-  /^(https?:\/\/)?(www\.)?github\.com\/([a-zA-Z0-9\-_]+)\/([a-zA-Z0-9\-_.]+)/i;
-
-export function isGitHubUrl(url: string): boolean {
-  return GITHUB_URL_PATTERN.test(url?.trim() || "");
-}
-
-export function parseGitHubUrl(
-  url: string,
-): { owner: string; repo: string } | null {
-  const m = GITHUB_URL_PATTERN.exec(url?.trim() || "");
-  if (!m) return null;
-  return {
-    owner: m[3],
-    repo: m[4].replace(/\.git$/, ""),
-  };
-}
-
-export type ValidationOutcome = {
-  status: "pass" | "warn" | "fail";
-  message: string;
-  details?: Record<string, unknown>;
-};
-
-export async function validateGitHubRepo(
-  repoUrl: string,
-  timeoutMs = 10000,
-): Promise<ValidationOutcome> {
-  const parsed = parseGitHubUrl(repoUrl);
+export async function checkRepository(url: string): Promise<CheckResult> {
+  if (!url) {
+    return at({ status: "skipped", code: "noUrl", message: "No GitHub link." });
+  }
+  const parsed = parseGitHubUrl(url);
   if (!parsed) {
-    return {
+    return at({
       status: "fail",
-      message:
-        "Repository URL must be a public GitHub URL (e.g. github.com/owner/repo).",
-    };
-  }
-
-  const { owner, repo } = parsed;
-  const apiUrl = `https://api.github.com/repos/${owner}/${repo}`;
-  const headers: Record<string, string> = {
-    Accept: "application/vnd.github+json",
-    "X-GitHub-Api-Version": "2022-11-28",
-    "User-Agent": "BrebeufHx-Judging",
-  };
-  if (process.env.GITHUB_TOKEN) {
-    headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
-  }
-
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    const response = await fetch(apiUrl, {
-      headers,
-      signal: controller.signal,
+      code: "githubInvalid",
+      message: "This isn't a link to a GitHub repository.",
     });
-    clearTimeout(timer);
-
-    if (response.status === 200) {
-      const data = (await response.json()) as {
-        private?: boolean;
-        default_branch?: string;
-        language?: string;
-        stargazers_count?: number;
-        description?: string | null;
-      };
-      if (data.private) {
-        return {
-          status: "warn",
-          message: `${owner}/${repo} exists but appears private. Judges may not access it.`,
-          details: { owner, repo, private: true },
-        };
-      }
-      return {
+  }
+  try {
+    const response = await fetch(
+      `https://github.com/${parsed.owner}/${parsed.repo}`,
+      { method: "HEAD", signal: AbortSignal.timeout(TIMEOUT_MS) },
+    );
+    if (response.ok) {
+      return at({
         status: "pass",
-        message: `GitHub repo ${owner}/${repo} is public and reachable.`,
-        details: {
-          owner,
-          repo,
-          defaultBranch: data.default_branch,
-          language: data.language,
-          stars: data.stargazers_count,
-          description: data.description,
-        },
-      };
+        code: "githubOk",
+        message: "The repository is public.",
+      });
     }
     if (response.status === 404) {
-      return {
+      return at({
         status: "fail",
-        message: `Repository ${owner}/${repo} was not found. Make sure it is public.`,
-      };
+        code: "githubNotFound",
+        message: "The repository is private or doesn't exist.",
+      });
     }
-    return {
-      status: "warn",
-      message: `Could not fully verify ${owner}/${repo} (GitHub returned ${response.status}).`,
-    };
   } catch {
-    return {
-      status: "warn",
-      message: `Could not reach GitHub to verify ${owner}/${repo}.`,
-    };
+    // Fall through: GitHub being slow is not the team's fault.
   }
+  return at({
+    status: "warn",
+    code: "githubUnverified",
+    message: "GitHub didn't answer. Try again.",
+  });
 }
 
-export async function checkGitHubCI(
-  repoUrl: string,
-  timeoutMs = 10000,
-): Promise<ValidationOutcome> {
-  const parsed = parseGitHubUrl(repoUrl);
-  if (!parsed) {
-    return { status: "fail", message: "Invalid GitHub URL for CI check." };
-  }
+const LINT_CONFIG =
+  /^(\.eslintrc(\..+)?|eslint\.config\.\w+|biome\.jsonc?|\.prettierrc(\..+)?|ruff\.toml|\.flake8|\.pylintrc|pyproject\.toml|\.golangci\.ya?ml|clippy\.toml)$/i;
 
-  const { owner, repo } = parsed;
+/** Soft signal for judges: does the repo have CI workflows or a linter? */
+export async function checkTooling(url: string): Promise<CheckResult> {
+  const parsed = parseGitHubUrl(url);
+  if (!parsed) {
+    return at({ status: "skipped", code: "noUrl", message: "No GitHub link." });
+  }
   const headers: Record<string, string> = {
     Accept: "application/vnd.github+json",
-    "X-GitHub-Api-Version": "2022-11-28",
     "User-Agent": "BrebeufHx-Judging",
   };
   if (process.env.GITHUB_TOKEN) {
     headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
   }
+  const contents = async (path: string): Promise<{ name: string }[]> => {
+    const response = await fetch(
+      `https://api.github.com/repos/${parsed.owner}/${parsed.repo}/contents/${path}`,
+      { headers, signal: AbortSignal.timeout(TIMEOUT_MS) },
+    );
+    if (response.status === 404) return [];
+    if (!response.ok) throw new Error(`GitHub ${response.status}`);
+    const body: unknown = await response.json();
+    return Array.isArray(body) ? body : [];
+  };
 
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-
-    const [workflowsRes, checksRes] = await Promise.all([
-      fetch(`https://api.github.com/repos/${owner}/${repo}/actions/workflows`, {
-        headers,
-        signal: controller.signal,
-      }),
-      fetch(
-        `https://api.github.com/repos/${owner}/${repo}/commits/HEAD/status`,
-        { headers, signal: controller.signal },
-      ),
-    ]);
-    clearTimeout(timer);
-
-    let workflowCount = 0;
-    if (workflowsRes.ok) {
-      const body = (await workflowsRes.json()) as { total_count?: number };
-      workflowCount = body.total_count ?? 0;
+    const root = await contents("");
+    const workflows = root.some((file) => file.name === ".github")
+      ? await contents(".github/workflows")
+      : [];
+    if (workflows.length > 0) {
+      return at({ status: "pass", code: "ciOk", message: "Runs CI workflows." });
     }
-
-    let commitState = "unknown";
-    if (checksRes.ok) {
-      const body = (await checksRes.json()) as { state?: string };
-      commitState = body.state ?? "unknown";
-    }
-
-    // Look for common lint/config files as a soft quality signal
-    const lintPaths = [
-      ".eslintrc.json",
-      ".eslintrc.js",
-      "eslint.config.js",
-      "eslint.config.mjs",
-      ".github/workflows",
-      "package.json",
-    ];
-    const found: string[] = [];
-    for (const path of lintPaths.slice(0, 4)) {
-      const res = await fetch(
-        `https://api.github.com/repos/${owner}/${repo}/contents/${path}`,
-        { headers },
-      );
-      if (res.status === 200) found.push(path);
-    }
-
-    if (workflowCount > 0 || commitState === "success") {
-      return {
-        status: "pass",
-        message:
-          commitState === "failure"
-            ? `CI workflows found, but latest commit status is failing (${commitState}).`
-            : `CI/lint signals look healthy (${workflowCount} workflow(s); commit status: ${commitState}).`,
-        details: { workflowCount, commitState, foundConfigs: found },
-      };
-    }
-
-    if (found.length > 0) {
-      return {
+    if (root.some((file) => LINT_CONFIG.test(file.name))) {
+      return at({
         status: "warn",
-        message: `No GitHub Actions runs found, but lint/config files detected (${found.join(", ")}).`,
-        details: { workflowCount, commitState, foundConfigs: found },
-      };
+        code: "ciConfigOnly",
+        message: "Has a linter config, but no CI workflow.",
+      });
     }
-
-    return {
+    return at({
       status: "warn",
-      message:
-        "No CI workflows or lint config detected. Encourage teams to add lint/tests.",
-      details: { workflowCount, commitState, foundConfigs: found },
-    };
+      code: "ciNone",
+      message: "No CI workflow or linter config.",
+    });
   } catch {
-    return {
-      status: "warn",
-      message: "Could not inspect GitHub CI/lint status right now.",
-    };
+    return at({
+      status: "pending",
+      code: "ciUnverified",
+      message: "GitHub's hourly limit was reached. Try again later.",
+    });
   }
 }

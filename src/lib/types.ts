@@ -1,19 +1,49 @@
 export type Role = "unassigned" | "participant" | "voter" | "judge" | "admin";
 
-export type EventPhase = "draft" | "submission" | "voting" | "judging" | "closed";
+export type EventPhase =
+  | "draft"
+  | "submission"
+  | "voting"
+  | "judging"
+  | "closed";
+
+export const PHASES: EventPhase[] = [
+  "draft",
+  "submission",
+  "voting",
+  "judging",
+  "closed",
+];
 
 export type CheckStatus = "pending" | "pass" | "warn" | "fail" | "skipped";
 
+/** Message keys are translated in the UI, so stored checks stay bilingual. */
+export type CheckCode =
+  | "notChecked"
+  | "noUrl"
+  | "githubOk"
+  | "githubInvalid"
+  | "githubNotFound"
+  | "githubUnverified"
+  | "siteOk"
+  | "siteLocalhost"
+  | "siteDown"
+  | "siteUnverified"
+  | "ciOk"
+  | "ciConfigOnly"
+  | "ciNone"
+  | "ciUnverified";
+
 export interface CheckResult {
   status: CheckStatus;
+  code?: CheckCode;
+  /** Plain-English fallback, also used by rows written before `code` existed. */
   message: string;
   checkedAt?: string;
-  details?: Record<string, unknown>;
 }
 
 export interface ProjectChecks {
   github: CheckResult;
-  submission: CheckResult;
   website: CheckResult;
   ci: CheckResult;
 }
@@ -25,7 +55,7 @@ export interface User {
   role: Role;
   /** Event this person joined (presenters, voters, judges). */
   eventId?: string;
-  /** Presenter-only: project membership. */
+  /** Presenter-only. This is the single source of truth for team membership. */
   projectId?: string;
 }
 
@@ -43,15 +73,14 @@ export interface Project {
   tags: string[];
   builtWith: string[];
   githubUrl: string;
-  websiteUrl?: string;
-  videoUrl?: string;
-  imageUrl?: string;
-  /** Extra gallery images (Supabase Storage URLs). */
+  websiteUrl: string;
+  videoUrl: string;
+  /** First image is the cover. */
   imageUrls: string[];
-  /** Floor booth / table number for in-person judging. */
+  /** Floor booth / table number, organizer-assigned. */
   boothNumber?: string;
+  /** Teammates without an account. */
   memberNames: string[];
-  memberIds: string[];
   joinCode: string;
   checks: ProjectChecks;
   vetoed: boolean;
@@ -90,23 +119,18 @@ export interface JudgeScore {
   submittedAt: string;
 }
 
-/**
- * Presenters (participants) submit projects.
- * Voters are a separate unrelated track — they peer-vote, they do not present.
- */
 export interface EventConfig {
   id: string;
   name: string;
   slug: string;
   description: string;
   phase: EventPhase;
-  /** Shared with presenting teams / hackers. */
+  /** Optional, informational: drives the countdown. Phases never move on their own. */
+  phaseEndsAt?: string;
   participantJoinCode: string;
-  /** Shared with the unrelated voting track. */
   voterJoinCode: string;
-  /** Shared with designated judges. */
   judgeInviteCode: string;
-  /** Shared with co-organizers (promotes to admin). */
+  /** Empty when the event has no co-organizer code. */
   organizerJoinCode: string;
   peerVoteLimit: number;
   peerVotePoints: number;
@@ -116,8 +140,19 @@ export interface EventConfig {
   updatedAt: string;
 }
 
-export interface AppDatabase {
-  events: EventConfig[];
+/** What anyone, signed in or not, may know about an event. Never add codes here. */
+export interface PublicEvent {
+  id: string;
+  name: string;
+  phase: EventPhase;
+  phaseEndsAt?: string;
+  /** Lets open pages ignore an answer older than what they already show. */
+  updatedAt: string;
+}
+
+/** Everything about one event, for organizers and results. */
+export interface EventSnapshot {
+  event: EventConfig;
   users: User[];
   projects: Project[];
   peerBallots: PeerBallot[];
@@ -126,14 +161,15 @@ export interface AppDatabase {
 }
 
 export interface LeaderboardEntry {
-  project: Project;
-  peerPoints: number;
+  projectId: string;
+  /** Competition ranking (1, 1, 3). Null when disqualified or nothing to rank yet. */
+  rank: number | null;
+  tied: boolean;
   judgeScore: number;
-  judgeScoreNormalized: number;
-  totalScore: number;
-  peerVotes: number;
   judgesCompleted: number;
   judgesAssigned: number;
+  peerPoints: number;
+  peerVotes: number;
   disqualified: boolean;
 }
 
@@ -143,23 +179,10 @@ export interface SessionUser {
   email: string;
   /** Effective role for UI / access (may be a view-as preview). */
   role: Role;
-  /** Real account role (admin when viewing as another track). */
-  trueRole?: Role;
-  /** Active admin preview role, if any. */
+  /** Real account role. */
+  trueRole: Role;
+  /** Active organizer preview role, if any. Previews are read-only. */
   viewAs?: Role;
   eventId?: string;
   projectId?: string;
-}
-
-export interface OrganizerChecklist {
-  hasEvent: boolean;
-  eventNamed: boolean;
-  codesReady: boolean;
-  hasParticipants: boolean;
-  hasVoters: boolean;
-  hasJudges: boolean;
-  hasProjects: boolean;
-  hasAssignments: boolean;
-  rubricReady: boolean;
-  phaseOpen: boolean;
 }

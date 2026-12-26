@@ -1,75 +1,54 @@
-# BrébeufHx 10.0 Judging — Feature List
+# What the app does
 
-Adapted from Hack Club [Podium](https://github.com/hackclub/podium) for BrébeufHx.
+## People
 
-## Roles (tracks are separate)
+| | Sees | Does |
+|---|---|---|
+| **Anyone** | Projects | |
+| **Presenter** | Their project, projects | Writes the project page with up to 3 teammates |
+| **Public** | Ballot, projects | Picks their favourites (3 by default) |
+| **Judge** | Their tables, projects, results | Scores with the event's rubric |
+| **Organizer** | Everything | Runs the event, and can score too |
 
-- **Organizer (admin)** — create events, share codes, phases, rubric, assignments, booths, veto, AI flags, CSV export
-- **Participant (presenter)** — join with presenter code, submit/join team write-up, **cannot peer-vote**, **cannot view leaderboard**
-- **Voter** — join with voter code from an **unrelated track**, cast top-3 peer votes (1 pt each), **does not present**
-- **Judge** — join with judge invite code, score assigned presenting teams with progress tracking
-- **Unassigned** — account created but not yet in a track
+An account gets its role from the code it signs up with. Presenters can't vote.
 
-## Sign-in & join
+## Phases
 
-- Create account / email sign-in (Supabase Auth when configured; passwordless local fallback)
-- `/join` with organizer-issued track code (`HACK` / `VOTE` / `JUDGE` style)
-- Demo persona switcher still available for testing
-- Team join codes for presenters to attach to an existing project
+| | Presenters | Public | Judges |
+|---|---|---|---|
+| **Before the event** | Sign up | Sign up | Sign up |
+| **Submissions** | Write their page | Browse | Browse |
+| **Voting** | See their table; the page is locked | Vote | Score |
+| **Judging** | Stay at their table | See what they picked | Score |
+| **Closed** | | | See the results |
 
-## Event management
+Only an organizer changes the phase, and can go back. Open pages follow by
+themselves.
 
-- Organizers create events from the admin console
-- Auto-generated codes: presenter, voter, judge (regeneratable)
-- Phases: `draft → submission → voting → judging → closed`
-  - **draft** — organizers + judges only
-  - **submission** — presenters create/edit write-ups
-  - **voting / judging** — presenters locked; votes only in **voting**; judging scores in voting+judging
-  - **closed** — organizers only
-- Multi-event support with active event switch
-- Organizer setup checklist
-- Organizers assign booth numbers to projects (teams cannot self-assign)
-- Presenters see a sticky top booth banner during the voting phase
+## Project pages
 
-## On-platform submissions
+- Saves while you type. Teammates can edit together; if two people change the
+  same field, the app shows both versions and asks which to keep.
+- Up to 6 photos, made smaller on the phone before sending.
+- A checklist of what's missing.
+- GitHub, website and automated-test checks, for judges and organizers only.
 
-- Title, tagline, about, inspiration, how we built it, challenges, accomplishments, what’s next
-- Tags, built-with, members, GitHub, optional website/video/image
-- Multi-image gallery uploads (Supabase Storage); booth shown when organizer-assigned
-- Presenters only
+## Voting and scoring
 
-## Ship checks
+- Every pick counts the same. A ballot can change until voting closes.
+- If a pick is disqualified, the voter is told and can replace it. Their other
+  picks still count.
+- Judges tap a number per criterion. No default score: a sheet can't be saved
+  half done. Unsaved scores survive a reload.
+- Two separate rankings: judges, and Public's Choice. Ties are shown as ties.
+- Ballots and scores only count while their author still has the right role.
 
-- GitHub, write-up completeness, website deploy, CI/lint
-- Manual re-run on project pages
+## Organizers
 
-## Voting & judging
-
-- **Only voters** cast peer ballots (top 3, 1 point)
-- Presenters blocked from peer voting in API + UI
-- Judges score with weighted rubric on assigned projects
-- Judge progress bar + “next unscored” shortcut
-- Leaderboard combines peer points + judge average (organizers/judges; presenters + voters blocked)
-- CSV export for organizers
-
-## Public gallery & QR
-
-- `/gallery` is public/read-only with booth sorting
-- Per-project QR codes for mobile floor judging
-- Project pages viewable without sign-in
-
-## Bilingual (FR/EN)
-
-- Locale toggle in header / hero
-- Shared message catalog for primary surfaces
-
-## Supabase
-
-- Dual-mode: Supabase when env is set, local JSON otherwise
-- Tables: profiles, events, projects, peer_ballots, judge_assignments, judge_scores
-- Storage bucket: `project-images`
-
-## Branding & DX
-
-- BrébeufHx ice-blue theme, logo, snowfall hero
-- Vitest + ESLint, seeded demo data, port 4310
+- Phase and timer, with a warning about what isn't ready before moving on.
+- Table numbers, printable signs with QR codes.
+- Judges shared out evenly, or by hand.
+- Roles, teams, new passwords, new codes.
+- Rubric and weights.
+- Disqualify, flag as AI-generated, delete.
+- Results as a spreadsheet file.

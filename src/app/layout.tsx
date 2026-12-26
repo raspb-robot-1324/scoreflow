@@ -1,44 +1,60 @@
-import type { Metadata } from "next";
-import { DM_Sans, Syne } from "next/font/google";
-import { Toaster } from "@/components/ui/sonner";
-import { I18nProvider } from "@/lib/i18n";
-import { getLocale } from "@/lib/i18n-server";
+import type { Metadata, Viewport } from "next";
+import { IBM_Plex_Sans, Jersey_10 } from "next/font/google";
+import { PreviewBar } from "@/components/shell/account-menu";
+import { LiveEvent } from "@/components/shell/live-event";
+import { Taskbar, TopNav } from "@/components/shell/nav";
+import { Toaster } from "@/components/ui/toaster";
+import { EDITION_NAME } from "@/lib/edition";
+import { publicEvent } from "@/lib/events";
+import { I18nProvider } from "@/lib/i18n/client";
+import { getLocale, getTranslator } from "@/lib/i18n/server";
+import { getViewer } from "@/lib/viewer";
 import "./globals.css";
 
-const dmSans = DM_Sans({
-  subsets: ["latin"],
-  variable: "--font-dm-sans",
+const pixel = Jersey_10({
+  weight: "400",
+  subsets: ["latin", "latin-ext"],
+  variable: "--font-px",
+});
+const body = IBM_Plex_Sans({
+  weight: ["400", "600"],
+  subsets: ["latin", "latin-ext"],
+  variable: "--font-body",
 });
 
-const syne = Syne({
-  subsets: ["latin"],
-  variable: "--font-syne",
-});
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslator();
+  return {
+    title: { default: t("site.title"), template: `%s · ${EDITION_NAME}` },
+    description: t("site.description"),
+    icons: {
+      icon: [{ url: "/favicon-32.png", sizes: "32x32", type: "image/png" }],
+      apple: [{ url: "/apple-touch-icon.png", sizes: "180x180" }],
+    },
+  };
+}
 
-export const metadata: Metadata = {
-  title: "BrébeufHx 10.0 Judging",
-  description:
-    "Peer voting and judge rubric scoring for BrébeufHx 10.0 — adapted from Hack Club Podium.",
-  icons: {
-    icon: [
-      { url: "/favicon-32.png", sizes: "32x32", type: "image/png" },
-      { url: "/logo.png", sizes: "any", type: "image/png" },
-    ],
-    apple: [{ url: "/apple-touch-icon.png", sizes: "180x180" }],
-  },
-};
+export const viewport: Viewport = { themeColor: "#dbe7ef", viewportFit: "cover" };
 
-export default async function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
-  const locale = await getLocale();
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const [locale, { user, event }] = await Promise.all([getLocale(), getViewer()]);
+  const navUser = user && {
+    name: user.name,
+    email: user.email,
+    role: user.role,
+    trueRole: user.trueRole,
+    viewAs: user.viewAs,
+  };
   return (
-    <html lang={locale}>
-      <body className={`${dmSans.variable} ${syne.variable} font-sans antialiased`}>
-        <I18nProvider initialLocale={locale}>
-          {children}
+    <html lang={locale} className={`${pixel.variable} ${body.variable}`}>
+      <body>
+        <I18nProvider locale={locale}>
+          <LiveEvent initial={event && publicEvent(event)} serverNow={Date.now()}>
+            <TopNav user={navUser} />
+            {user?.viewAs && <PreviewBar role={user.viewAs} />}
+            <div className="pb-[var(--task)]">{children}</div>
+            <Taskbar user={navUser} />
+          </LiveEvent>
           <Toaster />
         </I18nProvider>
       </body>

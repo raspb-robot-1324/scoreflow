@@ -1,99 +1,67 @@
+import type { CheckResult } from "../types";
+import { isLocalHostname, resolvesPublicly } from "./network";
+
+const TIMEOUT_MS = 8000;
+const MAX_REDIRECTS = 5;
+
+const at = (result: Omit<CheckResult, "checkedAt">): CheckResult => ({
+  ...result,
+  checkedAt: new Date().toISOString(),
+});
+
+const DOWN = {
+  status: "fail",
+  code: "siteDown",
+  message: "The site can't be reached.",
+} as const;
+
 /**
- * Deployed website checker — used when a team provides a live demo URL.
+ * Checks that a team's demo link opens. The address comes from participants, so
+ * every hop is verified to be public before we contact it.
  */
-
-export type ValidationOutcome = {
-  status: "pass" | "warn" | "fail" | "skipped";
-  message: string;
-  details?: Record<string, unknown>;
-};
-
-const LOCALHOST_PATTERN =
-  /^(https?:\/\/)?(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(:\d+)?/i;
-
-export function isLikelyLocalhost(url: string): boolean {
-  return LOCALHOST_PATTERN.test(url?.trim() || "");
-}
-
-export async function validateWebsite(
-  url: string | undefined | null,
-  timeoutMs = 12000,
-): Promise<ValidationOutcome> {
-  const trimmed = url?.trim() || "";
-  if (!trimmed) {
-    return {
-      status: "skipped",
-      message: "No website URL provided — skipped deploy check.",
-    };
+export async function checkWebsite(url: string): Promise<CheckResult> {
+  if (!url) {
+    return at({ status: "skipped", code: "noUrl", message: "No website link." });
   }
 
-  if (isLikelyLocalhost(trimmed)) {
-    return {
-      status: "fail",
-      message:
-        "Website URL points to localhost. Judges need a publicly deployed link.",
-    };
-  }
-
-  let normalized = trimmed;
-  if (!/^https?:\/\//i.test(normalized)) {
-    normalized = `https://${normalized}`;
-  }
-
+  const signal = AbortSignal.timeout(TIMEOUT_MS);
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    const response = await fetch(normalized, {
-      method: "GET",
-      redirect: "follow",
-      headers: {
-        "User-Agent": "BrebeufHx-Judging/1.0",
-        Accept: "text/html,application/xhtml+xml",
-      },
-      signal: controller.signal,
+    let current = new URL(url);
+    if (isLocalHostname(current.hostname)) {
+      return at({
+        status: "fail",
+        code: "siteLocalhost",
+        message: "The link points to someone's own computer.",
+      });
+    }
+
+    for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
+      if (!(await resolvesPublicly(current.hostname))) return at(DOWN);
+      const response = await fetch(current, {
+        redirect: "manual",
+        headers: { "User-Agent": "BrebeufHx-Judging", Accept: "text/html" },
+        signal,
+      });
+      await response.body?.cancel();
+
+      const location = response.headers.get("location");
+      if (response.status >= 300 && response.status < 400 && location) {
+        current = new URL(location, current);
+        if (!/^https?:$/.test(current.protocol)) return at(DOWN);
+        continue;
+      }
+      if (response.ok) {
+        return at({ status: "pass", code: "siteOk", message: "The site opens." });
+      }
+      if (response.status === 404 || response.status >= 500) return at(DOWN);
+      break;
+    }
+    return at({
+      status: "warn",
+      code: "siteUnverified",
+      message: "The site answered, but not with a normal page.",
     });
-    clearTimeout(timer);
-
-    if (response.status >= 500) {
-      return {
-        status: "fail",
-        message: `Deployed site returned server error HTTP ${response.status}.`,
-        details: { finalUrl: response.url, status: response.status },
-      };
-    }
-    if (response.status === 404) {
-      return {
-        status: "fail",
-        message: "Deployed website returned 404 Not Found.",
-        details: { finalUrl: response.url },
-      };
-    }
-    if (!response.ok) {
-      return {
-        status: "warn",
-        message: `Website responded with HTTP ${response.status}.`,
-        details: { finalUrl: response.url, status: response.status },
-      };
-    }
-
-    const contentType = response.headers.get("content-type") || "";
-    return {
-      status: "pass",
-      message: "Website is publicly reachable.",
-      details: {
-        finalUrl: response.url,
-        status: response.status,
-        contentType,
-      },
-    };
-  } catch (err) {
-    const name = err instanceof Error ? err.name : "Error";
-    return {
-      status: "fail",
-      message:
-        name === "AbortError"
-          ? "Website check timed out — deploy may be slow or offline."
-          : "Could not reach the website. Check that it is publicly deployed.",
-    };
+  } catch {
+    return at(DOWN);
   }
 }

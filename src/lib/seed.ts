@@ -1,301 +1,281 @@
-import { randomUUID } from "crypto";
 import { defaultRubric, emptyChecks } from "./scoring";
 import type {
-  AppDatabase,
-  CheckResult,
+  CheckCode,
+  CheckStatus,
   EventConfig,
+  EventSnapshot,
   Project,
   ProjectChecks,
   User,
 } from "./types";
 
-function pass(message: string): CheckResult {
-  return { status: "pass", message, checkedAt: new Date().toISOString() };
-}
-function warn(message: string): CheckResult {
-  return { status: "warn", message, checkedAt: new Date().toISOString() };
-}
-function fail(message: string): CheckResult {
-  return { status: "fail", message, checkedAt: new Date().toISOString() };
-}
-function skipped(message: string): CheckResult {
-  return { status: "skipped", message, checkedAt: new Date().toISOString() };
+/** The local store's file. Bump `version` to make old files start over. */
+export interface LocalData {
+  version: 2;
+  events: EventConfig[];
+  users: User[];
+  projects: Project[];
+  peerBallots: EventSnapshot["peerBallots"];
+  assignments: EventSnapshot["assignments"];
+  judgeScores: EventSnapshot["judgeScores"];
+  /** User id to salted hash. */
+  passwords: Record<string, string>;
 }
 
-export function createSeedDatabase(): AppDatabase {
-  const eventId = "event-brebeufhx-10";
-  const admin: User = {
-    id: "user-admin",
-    name: "Organizer Alex",
-    email: "organizer@brebeufhackathon.com",
-    role: "admin",
-    eventId,
-  };
-  const judgeA: User = {
-    id: "user-judge-a",
-    name: "Judge Camille",
-    email: "camille@brebeufhackathon.com",
-    role: "judge",
-    eventId,
-  };
-  const judgeB: User = {
-    id: "user-judge-b",
-    name: "Judge Sam",
-    email: "sam@brebeufhackathon.com",
-    role: "judge",
-    eventId,
-  };
+const EVENT_ID = "event-brebeufhx-10";
 
-  // Unrelated track — these people vote, they do NOT present.
-  const voters: User[] = [
-    {
-      id: "user-voter-1",
-      name: "Voter Riley",
-      email: "riley.voter@example.com",
-      role: "voter",
-      eventId,
-    },
-    {
-      id: "user-voter-2",
-      name: "Voter Jordan",
-      email: "jordan.voter@example.com",
-      role: "voter",
-      eventId,
-    },
-    {
-      id: "user-voter-3",
-      name: "Voter Quinn",
-      email: "quinn.voter@example.com",
-      role: "voter",
-      eventId,
-    },
+/**
+ * One login per role, to try the real login page. They exist only in the local
+ * test data (npm run dev:local) and do nothing on the live site.
+ */
+export const TEST_LOGINS = [
+  { userId: "alex", role: "organizer", email: "organizer@example.com", password: "local-organizer" },
+  { userId: "camille", role: "judge", email: "judge@example.com", password: "local-judge" },
+  { userId: "riley", role: "public", email: "voter@example.com", password: "local-voter" },
+  { userId: "team1-1", role: "presenter", email: "presenter@example.com", password: "local-presenter" },
+];
+
+function checks(
+  github: [CheckStatus, CheckCode],
+  website: [CheckStatus, CheckCode],
+  ci: [CheckStatus, CheckCode],
+): ProjectChecks {
+  const checkedAt = new Date().toISOString();
+  const result = ([status, code]: [CheckStatus, CheckCode]) => ({
+    status,
+    code,
+    message: code,
+    checkedAt,
+  });
+  return { github: result(github), website: result(website), ci: result(ci) };
+}
+
+const HEALTHY = checks(["pass", "githubOk"], ["pass", "siteOk"], ["pass", "ciOk"]);
+
+type SeedTeam = Partial<Project> & { name: string; members: string[] };
+
+/** Written to stress the layouts too: long names, French, gaps, a solo team. */
+const TEAMS: SeedTeam[] = [
+  {
+    name: "Tuque",
+    tagline: "Finds the warm route between two buildings",
+    description:
+      "Tuque plans walking routes across downtown Montréal that stay indoors as long as possible. It knows which métro corridors, malls and lobbies connect, and when each one locks its doors.",
+    inspiration:
+      "It was -27 °C and one of us walked fifteen minutes outside along a building that had a tunnel under it the whole time.",
+    howWeBuilt:
+      "We traced 31 km of indoor corridors by hand into a graph, then run Dijkstra with a cost that goes up as the temperature goes down. The map is MapLibre with our own tiles.",
+    challenges:
+      "Opening hours. Half of the doors have no published schedule, so on Friday night we went and checked.",
+    accomplishments: "It got two of us from Berri to Peel without putting a coat on.",
+    whatsNext: "Elevators and ramps, so the route also works in a wheelchair.",
+    tags: ["transit", "maps", "winter"],
+    builtWith: ["TypeScript", "MapLibre", "PostGIS"],
+    githubUrl: "https://github.com/maplibre/maplibre-gl-js",
+    websiteUrl: "https://maplibre.org/",
+    videoUrl: "https://www.youtube.com/watch?v=aqz-KE-bpKQ",
+    members: ["Maya Chen", "Léo Tremblay", "Inès Benali"],
+    checks: HEALTHY,
+  },
+  {
+    name: "Ordonnance",
+    tagline: "Lit une prescription à voix haute, en langage clair",
+    description:
+      "On prend en photo l'étiquette d'un médicament. Ordonnance la lit à voix haute, explique quand le prendre et avertit si deux boîtes ne vont pas ensemble.",
+    inspiration:
+      "Mon grand-père prend sept médicaments et garde un schéma collé sur le frigo.",
+    howWeBuilt:
+      "Reconnaissance de texte sur l'appareil, puis une base de 400 médicaments montée à partir des données ouvertes de Santé Canada.",
+    challenges: "Les étiquettes rondes. Le texte se déforme sur les bords.",
+    accomplishments: "Dix étiquettes sur dix lues correctement pendant la démo.",
+    whatsNext: "Le tester avec une pharmacienne.",
+    tags: ["santé", "accessibilité"],
+    builtWith: ["Swift", "Vision", "SQLite"],
+    githubUrl: "https://github.com/apple/swift",
+    members: ["Jade Roy", "Omar Haddad"],
+    checks: checks(["pass", "githubOk"], ["skipped", "noUrl"], ["pass", "ciOk"]),
+  },
+  {
+    name: "Second Shift",
+    tagline: "Swap a work shift without the group chat",
+    description:
+      "Students post a shift they can't make. Only coworkers who are free, trained and under their weekly hours get asked, one at a time, until someone says yes.",
+    inspiration: "Forty unread messages to cover one Saturday morning.",
+    howWeBuilt: "A small Django app that sends text messages. No account, no app to install.",
+    challenges: "Two people answering yes in the same second.",
+    accomplishments: "A bakery on Côte-des-Neiges tried it on Saturday and filled two shifts.",
+    whatsNext: "A page for the manager.",
+    tags: ["work", "sms"],
+    builtWith: ["Python", "Django", "Twilio"],
+    githubUrl: "https://github.com/django/django",
+    websiteUrl: "https://www.djangoproject.com/",
+    members: ["Sophie Lavoie", "Ethan Park", "Rayan Mansouri", "Alice Fortin"],
+    checks: checks(["pass", "githubOk"], ["pass", "siteOk"], ["warn", "ciConfigOnly"]),
+  },
+  {
+    name: "Marginalia",
+    tagline: "Turns a stack of handwritten notes into something you can search",
+    description:
+      "Drop in photos of a notebook and Marginalia finds the page where you wrote about the Krebs cycle, even if you spelled it wrong and drew it sideways.",
+    inspiration: "Open-notebook exams.",
+    howWeBuilt: "A fine-tuned handwriting model, plus a search index that tolerates typos.",
+    tags: ["school", "search"],
+    builtWith: ["Python", "PyTorch", "Svelte"],
+    githubUrl: "https://github.com/sveltejs/svelte",
+    websiteUrl: "https://svelte.dev/",
+    members: ["Ava Martin", "Chris Nguyen"],
+    checks: checks(["pass", "githubOk"], ["pass", "siteOk"], ["warn", "ciNone"]),
+  },
+  {
+    name: "Compost Club",
+    tagline: "Which bin? Point your phone at it.",
+    description:
+      "Every borough sorts waste differently. Compost Club recognises the object, checks the rules for your address and tells you the bin and the pickup day.",
+    inspiration: "The cafeteria has five bins and nobody agrees.",
+    howWeBuilt: "MobileNet running in the browser, with the city's open data for the rules.",
+    challenges: "Coffee cups. They go in three different bins depending on the lid.",
+    accomplishments: "Works offline once loaded.",
+    whatsNext: "Laval and Longueuil.",
+    tags: ["environment", "montréal", "computer vision"],
+    builtWith: ["TensorFlow.js", "React"],
+    githubUrl: "https://github.com/tensorflow/tfjs",
+    websiteUrl: "https://www.tensorflow.org/js",
+    members: ["Noah Gagnon", "Priya Singh", "Victor Osei"],
+    checks: HEALTHY,
+  },
+  {
+    name: "Le grand orchestre des téléphones oubliés dans la cafétéria",
+    tagline: "Forty phones in one room play one song together",
+    description:
+      "Everyone opens the same link and becomes one instrument. Your seat decides what you play, and the conductor on the big screen sets the tempo by moving their hands.",
+    inspiration: "A dead piano in the music room, and a lot of people with phones.",
+    howWeBuilt:
+      "WebRTC for the clock, Web Audio for the sound, and a hand-tracking model for the conductor.",
+    challenges: "Keeping 40 phones within 15 milliseconds of each other.",
+    accomplishments: "We played Gens du pays in the cafeteria at 3 a.m. with 22 people.",
+    whatsNext: "A real concert.",
+    tags: ["music", "webrtc", "fun"],
+    builtWith: ["Web Audio", "WebRTC", "Go"],
+    githubUrl: "https://github.com/pion/webrtc",
+    websiteUrl: "https://pion.ly/",
+    members: ["Émile Côté-Desjardins", "Hana Suzuki", "Gabriel Ouellet", "Mbali Dlamini"],
+    checks: checks(["pass", "githubOk"], ["fail", "siteDown"], ["pass", "ciOk"]),
+  },
+  {
+    name: "Quorum",
+    tagline: "Student council votes that people actually answer",
+    description:
+      "One question a week, sent to every student, answered in one tap. Results are public the second the vote closes, and nobody can see who voted for what.",
+    inspiration: "Last year 61 people out of 1,700 voted.",
+    howWeBuilt: "Elixir and Phoenix, with blind signatures so ballots stay secret.",
+    challenges: "Explaining blind signatures to a principal.",
+    accomplishments: "Our proof of secrecy fits on one page.",
+    whatsNext: "Run the February election.",
+    tags: ["democracy", "privacy"],
+    builtWith: ["Elixir", "Phoenix"],
+    githubUrl: "https://github.com/phoenixframework/phoenix",
+    websiteUrl: "https://www.phoenixframework.org/",
+    members: ["Zoé Pelletier"],
+    checks: HEALTHY,
+    aiFlagged: true,
+    aiFlagNote: "Most of the code landed in a single commit at 4 a.m. Ask how it works.",
+  },
+  {
+    name: "Frostbite",
+    tagline: "A tiny game about shovelling the same driveway forever",
+    description:
+      "You shovel. The plow comes back. A 13-kilobyte browser game with a real snow simulation and a neighbour who judges you.",
+    inspiration: "Living here.",
+    howWeBuilt: "Plain JavaScript, a cellular automaton for the snow, no libraries at all.",
+    challenges: "Making the snow pile up in a way that feels heavy.",
+    accomplishments: "It fits in a QR code. Almost.",
+    whatsNext: "A roof level.",
+    tags: ["game", "simulation"],
+    builtWith: ["JavaScript", "Canvas"],
+    githubUrl: "https://github.com/mdn/content",
+    websiteUrl: "https://developer.mozilla.org/",
+    members: ["Liam Coté", "Emma Dubois"],
+    checks: checks(["pass", "githubOk"], ["pass", "siteOk"], ["warn", "ciNone"]),
+  },
+  {
+    name: "projet-sans-nom-final-v2-VRAIMENT-final",
+    description: "On verra.",
+    githubUrl: "https://github.com/this-repo-does-not-exist-xyz/demo",
+    websiteUrl: "http://localhost:3000/",
+    members: ["Thomas Bélanger", "Wei Zhang"],
+    checks: checks(["fail", "githubNotFound"], ["fail", "siteLocalhost"], ["skipped", "noUrl"]),
+  },
+];
+
+export function createSeedData(): LocalData {
+  const now = Date.now();
+  const ago = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
+  const person = (
+    id: string,
+    name: string,
+    role: User["role"],
+    projectId?: string,
+  ): User => ({ id, name, email: `${id}@example.com`, role, eventId: EVENT_ID, projectId });
+
+  const staff = [
+    person("alex", "Alex Morin", "admin"),
+    person("camille", "Camille Rousseau", "judge"),
+    person("sam", "Sam Okafor", "judge"),
+    person("dina", "Dina Karam", "judge"),
   ];
+  const voters = [
+    person("riley", "Riley Bouchard", "voter"),
+    person("jordan", "Jordan Petit", "voter"),
+    person("quinn", "Quinn Abadi", "voter"),
+  ];
+  const newcomer: User = {
+    id: "noor",
+    name: "Noor Hassan",
+    email: "noor@example.com",
+    role: "unassigned",
+  };
 
-  const teams = [
-    {
-      name: "FrostByte Health",
-      tagline: "AI triage for rural clinics",
-      description:
-        "A bilingual assistant that helps CEGEP volunteers triage patient questions before nurse review, reducing wait anxiety for remote communities.",
-      inspiration:
-        "Family members in the regions often wait hours for basic guidance. We wanted something students can staff during community clinics.",
-      howWeBuilt:
-        "Next.js front end, structured prompt flows for FR/EN triage, and a simple nurse handoff queue.",
-      challenges:
-        "Keeping medical advice cautious while still feeling helpful — lots of guardrails and escalation paths.",
-      accomplishments:
-        "Working bilingual demo with three triage pathways and a clean nurse dashboard.",
-      whatsNext: "Partner with a student clinic for a supervised pilot.",
-      tags: ["health", "social-good", "bilingual"],
-      builtWith: ["Next.js", "TypeScript", "Tailwind"],
-      githubUrl: "https://github.com/vercel/next.js",
-      websiteUrl: "https://nextjs.org",
-      videoUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
-      members: [
-        { name: "Maya Chen", email: "maya@example.com" },
-        { name: "Leo Tremblay", email: "leo@example.com" },
-      ],
-    },
-    {
-      name: "Aurora Transit",
-      tagline: "Smarter STM wait predictions",
-      description:
-        "Crowdsourced bus arrival accuracy with accessibility-first alerts for Montreal students hopping between campuses.",
-      inspiration:
-        "Missed transfers between metro and bus made group meetups miserable in winter.",
-      howWeBuilt:
-        "React client + open transit feeds + a reliability score per stop.",
-      challenges: "Noisy GPS reports and bilingual stop naming.",
-      accomplishments: "Live map demo with alert preferences for screen readers.",
-      whatsNext: "Add wheelchair boarding notes from riders.",
-      tags: ["transit", "accessibility", "montreal"],
-      builtWith: ["React", "Node", "MapLibre"],
-      githubUrl: "https://github.com/facebook/react",
-      websiteUrl: "https://react.dev",
-      members: [
-        { name: "Noah Gagnon", email: "noah@example.com" },
-        { name: "Priya Singh", email: "priya@example.com" },
-      ],
-    },
-    {
-      name: "Snowline Mentors",
-      tagline: "Peer tutoring matchmaker",
-      description:
-        "Matches high-school mentees with CEGEP mentors by course, language, and schedule.",
-      inspiration: "Brébeuf tutoring spreadsheets were hard to keep current.",
-      howWeBuilt: "Matching algorithm over availability + subject tags.",
-      challenges: "Balancing mentor load without overbooking popular subjects.",
-      accomplishments: "Matching flow with FR/EN profiles.",
-      whatsNext: "Calendar sync.",
-      tags: ["education", "mentorship"],
-      builtWith: ["Tailwind", "Svelte", "SQLite"],
-      githubUrl: "https://github.com/tailwindlabs/tailwindcss",
-      websiteUrl: undefined,
-      members: [
-        { name: "Jade Roy", email: "jade@example.com" },
-        { name: "Omar Haddad", email: "omar@example.com" },
-      ],
-    },
-    {
-      name: "Iceberg Finance",
-      tagline: "Budget coach for first apartments",
-      description:
-        "Gamified budgeting for students moving out, with bilingual tips and bill reminders.",
-      inspiration: "First rent + groceries + tuition is a shock.",
-      howWeBuilt: "Podium-inspired checklist UX plus envelope budgeting.",
-      challenges: "Making finance feel encouraging, not shame-y.",
-      accomplishments: "Demo with streak rewards and bill calendar.",
-      whatsNext: "Bank CSV import.",
-      tags: ["fintech", "students"],
-      builtWith: ["Python", "FastAPI", "SvelteKit"],
-      githubUrl: "https://github.com/hackclub/podium",
-      websiteUrl: "https://podium.hackclub.com",
-      members: [
-        { name: "Sophie Lavoie", email: "sophie@example.com" },
-        { name: "Ethan Park", email: "ethan@example.com" },
-      ],
-    },
-    {
-      name: "Polar Assist",
-      tagline: "Accessibility overlay toolkit",
-      description:
-        "One-click accessibility overlays for student club websites built during the weekend.",
-      inspiration: "Club sites rarely ship WCAG basics.",
-      howWeBuilt: "Widget injected via snippet with contrast/font/focus helpers.",
-      challenges: "Avoiding overlay anti-patterns while still helping beginners.",
-      accomplishments: "Installable snippet + audit checklist.",
-      whatsNext: "CMS plugins.",
-      tags: ["accessibility", "web"],
-      builtWith: ["React", "shadcn/ui"],
-      githubUrl: "https://github.com/shadcn-ui/ui",
-      websiteUrl: "https://ui.shadcn.com",
-      members: [
-        { name: "Ava Martin", email: "ava@example.com" },
-        { name: "Chris Nguyen", email: "chris@example.com" },
-      ],
-    },
-    {
-      name: "Nordic Notes",
-      tagline: "Shared lecture notes, bilingual",
-      description: "Short draft.",
+  const presenters: User[] = [];
+  const projects = TEAMS.map(({ members, ...fields }, index): Project => {
+    const id = `project-${index + 1}`;
+    members.forEach((name, seat) => {
+      presenters.push(person(`team${index + 1}-${seat + 1}`, name, "participant", id));
+    });
+    return {
+      id,
+      eventId: EVENT_ID,
+      tagline: "",
+      description: "",
       inspiration: "",
       howWeBuilt: "",
       challenges: "",
       accomplishments: "",
       whatsNext: "",
-      tags: [] as string[],
-      builtWith: [] as string[],
-      githubUrl: "https://github.com/this-repo-does-not-exist-xyz/demo",
-      websiteUrl: "http://localhost:3000",
-      members: [
-        { name: "Liam Coté", email: "liam@example.com" },
-        { name: "Emma Dubois", email: "emma@example.com" },
-      ],
-    },
-  ];
-
-  const users: User[] = [admin, judgeA, judgeB, ...voters];
-  const projects: Project[] = [];
-
-  const checkProfiles: ProjectChecks[] = [
-    {
-      github: pass("GitHub repo vercel/next.js is public and reachable."),
-      submission: pass("On-platform submission looks complete."),
-      website: pass("Website is publicly reachable."),
-      ci: pass("CI/lint signals look healthy (demo)."),
-    },
-    {
-      github: pass("GitHub repo facebook/react is public and reachable."),
-      submission: pass("On-platform submission looks complete."),
-      website: pass("Website is publicly reachable."),
-      ci: warn("No Actions runs found, but lint config detected."),
-    },
-    {
-      github: pass("GitHub repo tailwindlabs/tailwindcss is public."),
-      submission: pass("On-platform submission looks complete."),
-      website: skipped("No website URL provided — skipped deploy check."),
-      ci: pass("CI workflows detected."),
-    },
-    {
-      github: pass("GitHub repo hackclub/podium is public and reachable."),
-      submission: pass("On-platform submission looks complete."),
-      website: pass("Website is publicly reachable."),
-      ci: warn("Encourage teams to add lint/tests."),
-    },
-    {
-      github: pass("GitHub repo shadcn-ui/ui is public and reachable."),
-      submission: pass("On-platform submission looks complete."),
-      website: pass("Website is publicly reachable."),
-      ci: pass("CI/lint signals look healthy."),
-    },
-    {
-      github: fail("Repository was not found. Make sure it is public."),
-      submission: fail(
-        "Submission incomplete — missing: about/description, inspiration, how we built it, tags, built-with technologies.",
-      ),
-      website: fail("Website URL points to localhost."),
-      ci: fail("Invalid GitHub URL for CI check."),
-    },
-  ];
-
-  teams.forEach((team, index) => {
-    const projectId = `project-${index + 1}`;
-    const memberIds: string[] = [];
-    team.members.forEach((member, mIndex) => {
-      const id = `user-p${index + 1}-m${mIndex + 1}`;
-      memberIds.push(id);
-      users.push({
-        id,
-        name: member.name,
-        email: member.email,
-        role: "participant",
-        eventId,
-        projectId,
-      });
-    });
-
-    const boothLetters = ["A", "A", "B", "B", "C", "C"];
-    const boothNums = ["1", "2", "1", "2", "1", "2"];
-    projects.push({
-      id: projectId,
-      eventId,
-      name: team.name,
-      tagline: team.tagline,
-      description: team.description,
-      inspiration: team.inspiration,
-      howWeBuilt: team.howWeBuilt,
-      challenges: team.challenges,
-      accomplishments: team.accomplishments,
-      whatsNext: team.whatsNext,
-      tags: team.tags,
-      builtWith: team.builtWith,
-      githubUrl: team.githubUrl,
-      websiteUrl: team.websiteUrl,
-      videoUrl: "videoUrl" in team ? (team as { videoUrl?: string }).videoUrl : undefined,
+      tags: [],
+      builtWith: [],
+      githubUrl: "",
+      websiteUrl: "",
+      videoUrl: "",
       imageUrls: [],
-      boothNumber: `${boothLetters[index] ?? "D"}${boothNums[index] ?? index + 1}`,
       memberNames: [],
-      memberIds,
-      joinCode: `TEAM${index + 1}${randomUUID().slice(0, 2).toUpperCase()}`,
-      checks: checkProfiles[index] ?? emptyChecks(),
+      checks: emptyChecks(),
       vetoed: false,
-      aiFlagged: index === 5,
-      aiFlagNote:
-        index === 5
-          ? "Seed flag: submission reads as heavily AI-generated with no human edits noted."
-          : undefined,
-      createdAt: new Date(Date.now() - index * 3600_000).toISOString(),
-      updatedAt: new Date().toISOString(),
-    });
+      aiFlagged: false,
+      joinCode: `TEAM-DEMO${index + 1}`,
+      boothNumber: index < 8 ? String(index + 1) : undefined,
+      createdAt: ago(1200 - index * 20),
+      updatedAt: ago(90 - index),
+      ...fields,
+    };
   });
 
   const event: EventConfig = {
-    id: eventId,
+    id: EVENT_ID,
     name: "BrébeufHx 10.0",
-    slug: "brebeufhx-10",
-    description:
-      "Presenting track builds & ships. A separate voting track casts top-3 peer votes. Designated judges use the rubric.",
+    slug: "brebeufhx-10-0",
+    description: "",
     phase: "voting",
+    phaseEndsAt: new Date(now + 95 * 60_000).toISOString(),
     participantJoinCode: "BHX-HACK",
     voterJoinCode: "BHX-VOTE",
     judgeInviteCode: "BHX-JUDGE",
@@ -303,70 +283,56 @@ export function createSeedDatabase(): AppDatabase {
     peerVoteLimit: 3,
     peerVotePoints: 1,
     rubric: defaultRubric(),
-    ownerId: admin.id,
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
+    ownerId: "alex",
+    createdAt: ago(3000),
+    updatedAt: ago(3000),
   };
 
+  const score = (
+    judgeId: string,
+    project: number,
+    [impact, innovation, technical, design, presentation]: number[],
+    notes?: string,
+  ) => ({
+    judgeId,
+    projectId: `project-${project}`,
+    scores: { impact, innovation, technical, design, presentation },
+    notes,
+    submittedAt: ago(30),
+  });
+
+  const users = [...staff, ...voters, newcomer, ...presenters].map((user) => {
+    const login = TEST_LOGINS.find((l) => l.userId === user.id);
+    return login ? { ...user, email: login.email } : user;
+  });
+
   return {
+    version: 2,
     events: [event],
     users,
     projects,
     peerBallots: [
-      {
-        voterId: "user-voter-1",
-        eventId,
-        projectIds: ["project-2", "project-3", "project-5"],
-        submittedAt: new Date().toISOString(),
-      },
-      {
-        voterId: "user-voter-2",
-        eventId,
-        projectIds: ["project-1", "project-4", "project-5"],
-        submittedAt: new Date().toISOString(),
-      },
-      {
-        voterId: "user-voter-3",
-        eventId,
-        projectIds: ["project-1", "project-2", "project-4"],
-        submittedAt: new Date().toISOString(),
-      },
-    ],
+      ["jordan", 1, 6, 8],
+      ["quinn", 6, 3, 5],
+    ].map(([voterId, ...picks]) => ({
+      voterId: String(voterId),
+      eventId: EVENT_ID,
+      projectIds: picks.map((n) => `project-${n}`),
+      submittedAt: ago(12),
+    })),
     assignments: [
-      { judgeId: "user-judge-a", projectId: "project-1" },
-      { judgeId: "user-judge-a", projectId: "project-2" },
-      { judgeId: "user-judge-a", projectId: "project-3" },
-      { judgeId: "user-judge-b", projectId: "project-3" },
-      { judgeId: "user-judge-b", projectId: "project-4" },
-      { judgeId: "user-judge-b", projectId: "project-5" },
+      ...[1, 2, 3, 4, 5, 6].map((n) => ({ judgeId: "camille", projectId: `project-${n}` })),
+      ...[4, 5, 6, 7, 8, 9].map((n) => ({ judgeId: "sam", projectId: `project-${n}` })),
+      ...[1, 2, 3, 7, 8].map((n) => ({ judgeId: "dina", projectId: `project-${n}` })),
     ],
     judgeScores: [
-      {
-        judgeId: "user-judge-a",
-        projectId: "project-1",
-        scores: {
-          impact: 9,
-          innovation: 8,
-          technical: 8,
-          design: 7,
-          presentation: 9,
-        },
-        notes: "Strong problem framing and bilingual UX.",
-        submittedAt: new Date().toISOString(),
-      },
-      {
-        judgeId: "user-judge-a",
-        projectId: "project-2",
-        scores: {
-          impact: 8,
-          innovation: 7,
-          technical: 9,
-          design: 8,
-          presentation: 7,
-        },
-        notes: "Solid transit data work; demo was clear.",
-        submittedAt: new Date().toISOString(),
-      },
+      score("camille", 1, [9, 8, 9, 8, 9], "Checked the doors in person. Great demo."),
+      score("camille", 2, [9, 7, 8, 7, 8]),
+      score("dina", 1, [8, 8, 9, 8, 9]),
+      score("dina", 3, [8, 7, 7, 6, 8], "Ask about the double yes."),
+      score("sam", 6, [6, 10, 9, 8, 10]),
+      score("sam", 7, [8, 8, 9, 7, 7]),
     ],
+    passwords: {},
   };
 }

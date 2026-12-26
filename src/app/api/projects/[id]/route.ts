@@ -1,129 +1,26 @@
-import { NextResponse } from "next/server";
-import { getSessionUser } from "@/lib/auth";
-import { getProject, readDb, updateDb } from "@/lib/db";
-import { denySubmissionMutation } from "@/lib/phase-access";
-import { runProjectChecks } from "@/lib/run-checks";
-import { normalizeProjectInput } from "@/lib/project-fields";
-import { sanitizeProjectForViewer } from "@/lib/sanitize-project";
-import { canSeeModeration } from "@/lib/visibility";
+import { after } from "next/server";
+import { requireWriter } from "@/lib/auth";
+import { readBody, route } from "@/lib/http";
+import { saveFieldsSchema } from "@/lib/schemas";
+import { refreshChecks, saveFields } from "@/lib/services/projects";
+import { editorProject } from "@/lib/views";
 
-export async function GET(
-  _request: Request,
-  context: { params: Promise<{ id: string }> },
-) {
-  const { id } = await context.params;
-  const user = await getSessionUser();
-  const db = await readDb();
-  const project = getProject(db, id);
-  if (!project) {
-    return NextResponse.json({ error: "Not found" }, { status: 404 });
-  }
-  const members = db.users.filter((u) => project.memberIds.includes(u.id));
-  const showModeration = canSeeModeration(user);
-  const assignments = showModeration
-    ? db.assignments.filter((a) => a.projectId === id)
-    : [];
-  const judgeScores = showModeration
-    ? db.judgeScores.filter((s) => s.projectId === id)
-    : [];
-  return NextResponse.json({
-    project: sanitizeProjectForViewer(project, user),
-    members,
-    assignments,
-    judgeScores,
-    event: db.events.find((e) => e.id === project.eventId) ?? null,
-  });
-}
+type Context = { params: Promise<{ id: string }> };
 
-export async function PATCH(
-  request: Request,
-  context: { params: Promise<{ id: string }> },
-) {
-  const { id } = await context.params;
-  const user = await getSessionUser();
-  if (!user) {
-    return NextResponse.json({ error: "Sign in required" }, { status: 401 });
-  }
+export const maxDuration = 60;
 
-  const raw = await request.json();
-  const body = normalizeProjectInput(raw);
-  const revalidate = Boolean(raw.revalidate);
+export const PATCH = route(async (request, { params }: Context) => {
+  const user = await requireWriter();
+  const { id } = await params;
+  const { changes, base } = await readBody(request, saveFieldsSchema);
+  const project = await saveFields(user, id, changes, base);
 
-  const db = await readDb();
-  const project = getProject(db, id);
-  if (!project) {
-    return NextResponse.json({ error: "Not found" }, { status: 404 });
-  }
-
-  const isMember = project.memberIds.includes(user.id);
-  const isAdmin = user.role === "admin";
-  if (!isMember && !isAdmin) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
-  const event = db.events.find((e) => e.id === project.eventId);
-  const mutation = denySubmissionMutation(event?.phase, user);
-  if (!mutation.ok) {
-    return NextResponse.json(
-      { error: mutation.error },
-      { status: mutation.status },
+  if ("githubUrl" in changes || "websiteUrl" in changes) {
+    after(() =>
+      refreshChecks(id).catch((error) => {
+        console.error(`[checks] ${id}`, error);
+      }),
     );
   }
-
-  const merged = {
-    name: raw.name !== undefined ? body.name : project.name,
-    tagline: raw.tagline !== undefined ? body.tagline : project.tagline,
-    description:
-      raw.description !== undefined ? body.description : project.description,
-    inspiration:
-      raw.inspiration !== undefined ? body.inspiration : project.inspiration,
-    howWeBuilt:
-      raw.howWeBuilt !== undefined ? body.howWeBuilt : project.howWeBuilt,
-    challenges:
-      raw.challenges !== undefined ? body.challenges : project.challenges,
-    accomplishments:
-      raw.accomplishments !== undefined
-        ? body.accomplishments
-        : project.accomplishments,
-    whatsNext: raw.whatsNext !== undefined ? body.whatsNext : project.whatsNext,
-    tags: raw.tags !== undefined ? body.tags : project.tags,
-    builtWith: raw.builtWith !== undefined ? body.builtWith : project.builtWith,
-    githubUrl: raw.githubUrl !== undefined ? body.githubUrl : project.githubUrl,
-    websiteUrl:
-      raw.websiteUrl !== undefined ? body.websiteUrl : project.websiteUrl,
-    videoUrl: raw.videoUrl !== undefined ? body.videoUrl : project.videoUrl,
-    imageUrl: raw.imageUrl !== undefined ? body.imageUrl : project.imageUrl,
-    imageUrls:
-      raw.imageUrls !== undefined ? body.imageUrls : (project.imageUrls ?? []),
-    // Booth numbers are organizer-assigned only (admin setBooth).
-    boothNumber: project.boothNumber,
-    memberNames:
-      raw.memberNames !== undefined ? body.memberNames : project.memberNames,
-    memberIds: project.memberIds,
-  };
-
-  const shouldRevalidate =
-    revalidate ||
-    merged.githubUrl !== project.githubUrl ||
-    merged.websiteUrl !== project.websiteUrl ||
-    merged.name !== project.name ||
-    merged.description !== project.description ||
-    merged.inspiration !== project.inspiration ||
-    merged.howWeBuilt !== project.howWeBuilt ||
-    JSON.stringify(merged.tags) !== JSON.stringify(project.tags) ||
-    JSON.stringify(merged.builtWith) !== JSON.stringify(project.builtWith);
-
-  const checks = shouldRevalidate
-    ? await runProjectChecks(merged)
-    : project.checks;
-
-  const updated = await updateDb((draft) => {
-    const p = draft.projects.find((x) => x.id === id);
-    if (!p) return;
-    Object.assign(p, merged, {
-      checks,
-      updatedAt: new Date().toISOString(),
-    });
-  });
-
-  return NextResponse.json({ project: getProject(updated, id) });
-}
+  return { project: editorProject(project) };
+});

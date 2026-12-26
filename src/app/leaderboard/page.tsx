@@ -15,7 +15,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function ResultsPage() {
-  const [t, locale, { event }] = await Promise.all([
+  const [t, locale, { user, event }] = await Promise.all([
     getTranslator(),
     getLocale(),
     requireViewer(["judge", "admin"], "/leaderboard"),
@@ -65,6 +65,12 @@ export default async function ResultsPage() {
               <span className="flex-1 leading-snug">
                 <b className="block">{project.name}</b>
                 <span className="block text-[15px] text-dim">{note}</span>
+                {/* For organizers to settle before prizes are handed out. */}
+                {user.role === "admin" && project.aiFlagged && (
+                  <span className="mt-0.5 block text-[15px] text-stop">
+                    <b>{t("admin.aiFlagged")}</b> {project.aiFlagNote}
+                  </span>
+                )}
               </span>
               <span className={`flex-none font-px leading-none ${podium ? "text-[43px]" : "text-[31px]"}`}>
                 {entry.disqualified ? "" : value(entry)}

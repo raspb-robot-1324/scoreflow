@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
 import { Photos } from "@/components/projects/photos";
 import { Qr, siteOrigin } from "@/components/projects/qr";
+import { PrizeButton } from "@/components/prize/prize-button";
 import { StaffPanel } from "@/components/projects/staff-panel";
 import { Page } from "@/components/shell/page";
 import { PixelIcon } from "@/components/ui/pixel-icon";
@@ -13,11 +14,13 @@ import { getTranslator } from "@/lib/i18n/server";
 import {
   canBrowseProjects,
   canEditSubmissions,
+  canPickPrize,
   canScore,
   canVote,
   isStaff,
 } from "@/lib/phase-access";
 import { rankedPicks, requiredPicks } from "@/lib/scoring";
+import { loadPrize } from "@/lib/services/prize";
 import { getStore } from "@/lib/store";
 import { getViewer } from "@/lib/viewer";
 import { moderation, projectDetail } from "@/lib/views";
@@ -75,6 +78,15 @@ export default async function ProjectPage({ params }: Props) {
         saved={rankedPicks(ballot, projects)}
         votable={votable}
         needed={requiredPicks(event, votable.length)}
+      />
+    );
+  } else if (user && canPickPrize(event.phase, user) && user.eventId === event.id && !project.vetoed) {
+    const { winner } = await loadPrize(event);
+    action = (
+      <PrizeButton
+        project={{ id, name: project.name }}
+        current={winner && { id: winner.id, name: winner.name }}
+        readOnly={Boolean(user.viewAs)}
       />
     );
   } else if (user && staff && canScore(event.phase, user) && !project.vetoed) {

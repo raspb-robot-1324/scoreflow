@@ -1,13 +1,13 @@
 import type { PGlite } from "@electric-sql/pglite";
 import { readFileSync } from "fs";
 import { beforeAll, describe, expect, it } from "vitest";
-import { createDatabase, MIGRATION } from "./testing/supabase-in-memory";
+import { createDatabase, MIGRATIONS } from "./testing/supabase-in-memory";
 
-const migration = readFileSync(MIGRATION, "utf8");
-const rollback = readFileSync(
-  MIGRATION.replace("migrations", "rollback"),
-  "utf8",
-);
+const read = (file: string) => ({
+  migration: readFileSync(file, "utf8"),
+  rollback: readFileSync(file.replace("migrations", "rollback"), "utf8"),
+});
+const [{ migration, rollback }, prize] = MIGRATIONS.map(read);
 
 const uuid = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -39,7 +39,7 @@ describe("hardening migration", () => {
     db.exec(`update events set phase = '${phase}'`);
 
   beforeAll(async () => {
-    db = await createDatabase({ hardened: false });
+    db = await createDatabase({ migrations: 0 });
     await db.exec(DATA);
     await db.exec(migration);
   });
@@ -141,5 +141,66 @@ describe("hardening migration", () => {
     await expect(
       db.exec(`update peer_ballots set project_ids = '{p1}'`),
     ).rejects.toThrow("VOTING_CLOSED");
+  });
+});
+
+describe("entrepreneurship prize migration", () => {
+  let db: PGlite;
+  const codes = async () =>
+    (await db.query<{ code: string }>("select entrepreneur_join_code code from events order by id")).rows.map((r) => r.code);
+  const setPhase = (phase: string) => db.exec(`update events set phase = '${phase}'`);
+  const pick = (project: string, by = 7, event = "e") =>
+    db.exec(`insert into prize_picks (event_id, project_id, picked_by) values ('${event}', '${project}', '${uuid(by)}')
+      on conflict (event_id) do update set project_id = excluded.project_id, picked_by = excluded.picked_by`);
+
+  beforeAll(async () => {
+    db = await createDatabase({ migrations: 1 });
+    await db.exec(DATA);
+    await db.exec(`insert into events (id, name, slug, participant_join_code, voter_join_code, judge_invite_code)
+      values ('f', 'F', 'f', 'H2', 'V2', 'J2');
+      insert into projects (id, event_id, name, join_code) values ('q', 'f', 'Q', 'T3')`);
+    await db.exec(prize.migration);
+    await db.exec(`update profiles set role = 'entrepreneur' where id = '${uuid(7)}'`);
+  });
+
+  it("gives each event its own code, once, and leaves the others alone", async () => {
+    const before = await codes();
+    expect(new Set(before).size).toBe(2);
+    for (const code of before) expect(code).toMatch(/^ENTRE-[2-9A-HJKMNP-Z]{6}$/);
+    await db.exec(prize.migration);
+    expect(await codes()).toEqual(before);
+    const { rows } = await db.query("select participant_join_code, voter_join_code, judge_invite_code from events where id = 'e'");
+    expect(rows).toEqual([{ participant_join_code: "H", voter_join_code: "V", judge_invite_code: "J" }]);
+  });
+
+  it("shuts out the public key and signed-in browsers", async () => {
+    for (const role of ["anon", "authenticated"]) {
+      await db.exec(`set role ${role}`);
+      await expect(db.query("select * from prize_picks")).rejects.toThrow(/permission denied/);
+      await expect(db.query("delete from prize_picks")).rejects.toThrow(/permission denied/);
+      await db.exec("reset role");
+    }
+  });
+
+  it("checks the phase, the person and the project when saving", async () => {
+    await expect(pick("p1")).rejects.toThrow("PRIZE_CLOSED");
+    await setPhase("voting");
+    await pick("p1");
+    await expect(pick("p1", 8)).rejects.toThrow("ENTREPRENEURS_ONLY");
+    await expect(pick("q")).rejects.toThrow("PROJECT_NOT_FOUND");
+    await expect(pick("q", 7, "f")).rejects.toThrow("ENTREPRENEURS_ONLY");
+    await db.exec("update projects set vetoed = true where id = 'p2'");
+    await expect(pick("p2")).rejects.toThrow("PROJECT_DISQUALIFIED");
+    await setPhase("closed");
+    await expect(pick("p1")).rejects.toThrow("PRIZE_CLOSED");
+    expect((await db.query("select project_id from prize_picks")).rows).toEqual([{ project_id: "p1" }]);
+  });
+
+  it("can be rolled back and reapplied", async () => {
+    await db.exec(prize.rollback);
+    const { rows } = await db.query(`select role, event_id from profiles where id = '${uuid(7)}'`);
+    expect(rows).toEqual([{ role: "unassigned", event_id: null }]);
+    await db.exec(prize.migration);
+    expect(new Set(await codes()).size).toBe(2);
   });
 });

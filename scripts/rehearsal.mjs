@@ -1,6 +1,6 @@
 /**
- * Plays a whole event against the production build: 40 teams, 120 voters and
- * 8 judges, all pressing buttons at the same time. Starts its own server on a
+ * Plays a whole event against the production build: 40 teams, 120 voters,
+ * 8 judges and the entrepreneurship team, all pressing buttons at the same time. Starts its own server on a
  * throwaway file, so it can never touch the live database.
  *
  *   npm run build && npm run rehearsal
@@ -77,7 +77,7 @@ class Person {
     const result = await this.do("GET", url);
     // A raw key on screen means a missing translation.
     const visible = result.text.replace(/<(script|style)[\s\S]*?<\/\1>/g, "").replace(/<[^>]*>/g, "\n");
-    const leaked = visible.match(/^(nav|phase|error|field|vote|judge|team|role|admin|common|warn|check)\.[\w.]+$/m);
+    const leaked = visible.match(/^(nav|phase|error|field|vote|judge|prize|codes|results|team|role|admin|common|warn|check)\.[\w.]+$/m);
     check(`${this.name} ${url} shows an untranslated text`, !leaked, leaked?.[0]);
     return { ...result, visible };
   }
@@ -106,21 +106,22 @@ async function rehearse() {
   const codes = Object.fromEntries(
     [...codesPage.text.matchAll(/\\"role\\":\\"(\w+)\\",\\"code\\":\\"([^\\]+)\\"/g)].map((m) => [m[1], m[2]]),
   );
-  check("the codes page shows all four codes", Object.keys(codes).length === 4, JSON.stringify(Object.keys(codes)));
+  check("the codes page shows all five codes", Object.keys(codes).length === 5, JSON.stringify(Object.keys(codes)));
 
   const anyone = new Person("Visitor");
   await anyone.refused("CODE_INVALID", "POST", "/api/codes", { code: "BHX-NOPE" });
-  for (const role of ["participant", "voter", "judge", "admin"]) {
+  for (const role of ["participant", "voter", "judge", "entrepreneur", "admin"]) {
     const { json } = await anyone.do("POST", "/api/codes", { code: ` ${codes[role].toLowerCase()} ` });
     check(`the ${role} code gives the ${role} role`, json.role === role, json.role);
   }
 
-  step(`${TEAMS * 4 + VOTERS + JUDGES + 1} people sign up`);
-  const [presenters, voters, judges, late] = await Promise.all([
+  step(`${TEAMS * 4 + VOTERS + JUDGES + 3} people sign up`);
+  const [presenters, voters, judges, late, ...business] = await Promise.all([
     Promise.all(range(TEAMS * 4).map((i) => signUp(`Presenter ${i}`, codes.participant, i))),
     Promise.all(range(VOTERS).map((i) => signUp(`Voter ${i}`, codes.voter, 200 + i))),
     Promise.all(range(JUDGES).map((i) => signUp(`Judge ${i}`, codes.judge, 400 + i))),
     signUp("Latecomer", codes.participant, 450),
+    ...range(2).map((i) => signUp(`Entrepreneur ${i}`, codes.entrepreneur, 451 + i)),
   ]);
   await new Person("Twice").refused("EMAIL_TAKEN", "POST", "/api/auth/register", {
     name: "Twice", email: "voter-0@example.com", password: PASSWORD, code: codes.voter,
@@ -207,6 +208,7 @@ async function rehearse() {
     check("the work is even", Math.max(...assigned) - Math.min(...assigned) <= 1, assigned.join(" "));
   }
   await voters[0].refused("VOTING_CLOSED", "PUT", "/api/votes", { projectIds: projects.slice(0, 3) });
+  await business[0].refused("PRIZE_CLOSED", "PUT", "/api/prize", { projectId: projects[0] });
   await admin({ action: "setPhase", phase: "voting" });
   await presenters[0].refused("SUBMISSIONS_CLOSED", "POST", "/api/team", { action: "delete", projectId: projects[0], teamSize: 4 });
   await presenters[0].refused("SUBMISSIONS_CLOSED", "PATCH", `/api/projects/${projects[0]}`, { changes: { tagline: "Too late" }, base: { tagline: written(0, 0) } });
@@ -258,6 +260,24 @@ async function rehearse() {
   check("no score is lost", sum(rows, "judges_done") === TEAMS * 3, sum(rows, "judges_done"));
   check("8 out of 10 everywhere is 80", rows.every((row) => Number(row.judge_average) === 80));
 
+  step("The entrepreneurship team chooses its winner");
+  const prized = async () => (await table()).filter((row) => row.entrepreneurship_prize === "yes").map((row) => row.project).join();
+  const rankings = async () => JSON.stringify((await table()).map(({ entrepreneurship_prize: _, ...row }) => row));
+  const ranked = await rankings();
+  check("organizers see that nothing is chosen yet", (await alex.page("/leaderboard")).visible.includes("No project chosen yet"));
+  await Promise.all(business.map((person) => person.do("PUT", "/api/prize", { projectId: projects[2] })));
+  check("their choice is in the results", (await prized()) === "Project 2", await prized());
+  await business[1].do("PUT", "/api/prize", { projectId: projects[0] });
+  check("the last choice replaces it", (await prized()) === "Project 0", await prized());
+  check("a teammate sees it, and who chose", /Project 0\s+Chosen by Entrepreneur 1/.test((await business[0].page("/prize")).visible.replace(/\n+/g, " ")));
+  check("neither ranking moved", (await rankings()) === ranked);
+  for (const person of [voters[1], judges[0], presenters[0], alex]) {
+    await person.refused("ENTREPRENEURS_ONLY", "PUT", "/api/prize", { projectId: projects[1] });
+  }
+  await business[0].refused("VOTERS_ONLY", "PUT", "/api/votes", { projectIds: projects.slice(0, 3) });
+  await business[0].refused("JUDGES_ONLY", "PUT", "/api/scores", { projectId: projects[1], scores: {}, notes: "" });
+  check("the public can't see the choice", !(await anyone.page(`/projects/${projects[0]}`)).visible.includes("Chosen"));
+
   step("A project is flagged as possibly made by AI");
   await admin({ action: "setAiFlag", projectId: projects[1], flagged: true, note: "One huge commit" });
   check("organizers see the flag in the results", (await alex.page("/leaderboard")).visible.includes("One huge commit"));
@@ -268,6 +288,10 @@ async function rehearse() {
   const affected = voters.filter((_, v) => ballotOf(v).includes(out));
   await admin({ action: "setVeto", projectId: out, vetoed: true, reason: "Rehearsal" });
   check("voters are told their pick is gone", (await affected[0].page("/vote")).visible.includes("One of your picks is no longer in the running"));
+  check("so is the entrepreneurship team", (await business[0].page("/prize")).visible.includes("no longer in the running"));
+  check("a disqualified project wins nothing", (await prized()) === "", await prized());
+  await business[0].refused("PROJECT_DISQUALIFIED", "PUT", "/api/prize", { projectId: out });
+  await business[0].do("PUT", "/api/prize", { projectId: projects[3] });
   check("presenters aren't told in public", !(await anyone.page(`/projects/${out}`)).visible.includes("Rehearsal"));
   await affected[0].refused("BALLOT_PROJECT_GONE", "PUT", "/api/votes", { projectIds: [out, projects[1], projects[2]] });
   rows = await table();
@@ -315,6 +339,7 @@ async function rehearse() {
     [anyone, ["/", "/projects", "/login", "/join", `/join?code=${codes.voter}`]],
     [presenters[4], ["/submit", "/projects", `/projects/${projects[1]}`]],
     [voters[2], ["/vote", "/projects", `/projects/${projects[2]}`]],
+    [business[0], ["/prize", "/projects", `/projects/${projects[3]}`, `/projects/${projects[4]}`]],
     [judges[0], ["/judge", `/judge/${routes[0].find((id) => id !== out)}`, "/leaderboard", `/projects/${projects[3]}`]],
     [alex, ["now", "projects", "judges", "people", "codes", "rubric", "event"].map((tab) => `/admin?tab=${tab}`).concat("/admin/signs", "/leaderboard", `/projects/${projects[1]}/edit`)],
   ];
@@ -328,7 +353,7 @@ async function rehearse() {
   }
 
   step("The code page sends people on once their code is used");
-  for (const [person, code, home] of [[presenters[4], codes.participant, "/submit"], [voters[2], codes.voter, "/vote"], [judges[0], codes.judge, "/judge"], [alex, codes.admin, "/admin"]]) {
+  for (const [person, code, home] of [[presenters[4], codes.participant, "/submit"], [voters[2], codes.voter, "/vote"], [judges[0], codes.judge, "/judge"], [business[0], codes.entrepreneur, "/prize"], [alex, codes.admin, "/admin"]]) {
     const { status, headers } = await person.send("GET", `/join?code=${code}`);
     const location = headers.get("location");
     check(`${person.name} lands on ${home}`, status === 307 && location === home, `${status} ${location}`);
@@ -336,7 +361,7 @@ async function rehearse() {
   check("another role's code still shows the form", (await voters[2].page(`/join?code=${codes.judge}`)).status === 200);
 
   step("Nobody sees what isn't theirs");
-  for (const [person, url] of [[anyone, "/leaderboard"], [anyone, "/admin"], [presenters[4], "/leaderboard"], [voters[2], "/leaderboard"], [voters[2], "/admin?tab=codes"], [judges[0], "/admin"], [presenters[4], `/projects/${projects[2]}/edit`]]) {
+  for (const [person, url] of [[anyone, "/leaderboard"], [anyone, "/admin"], [presenters[4], "/leaderboard"], [voters[2], "/leaderboard"], [voters[2], "/admin?tab=codes"], [business[0], "/leaderboard"], [business[0], "/admin"], [business[0], "/judge"], [voters[2], "/prize"], [judges[0], "/prize"], [judges[0], "/admin"], [presenters[4], `/projects/${projects[2]}/edit`]]) {
     const { status } = await person.send("GET", url);
     check(`${person.name} can't open ${url}`, status === 307 || status === 303, status);
   }
@@ -344,6 +369,7 @@ async function rehearse() {
   for (const [name, value] of alex.cookies) forged.cookies.set(name, value.replace(/.$/, (c) => (c === "A" ? "B" : "A")));
   await forged.refused("SIGN_IN_REQUIRED", "POST", "/api/admin", { action: "regenerateCodes" });
   await anyone.refused("SIGN_IN_REQUIRED", "GET", "/api/export/leaderboard");
+  await business[0].refused("FORBIDDEN", "GET", "/api/export/leaderboard");
   await presenters[4].refused("FORBIDDEN", "GET", "/api/export/leaderboard");
   await anyone.refused("FORBIDDEN", "POST", "/api/demo", { userId: "alex" });
   const publicText = (await Promise.all(["/api/pulse", "/projects", "/"].map((url) => anyone.do("GET", url)))).map((r) => r.text).join("");
@@ -358,9 +384,12 @@ async function rehearse() {
   ]);
   await voters[0].refused("VOTING_CLOSED", "PUT", "/api/votes", { projectIds: ballotOf(1) });
   await score(judges[0], routes[0].find((id) => id !== out));
+  await business[1].do("PUT", "/api/prize", { projectId: projects[4] });
 
   await admin({ action: "setPhase", phase: "closed" });
   await judges[0].refused("JUDGING_CLOSED", "PUT", "/api/scores", { projectId: routes[0].find((id) => id !== out), scores: Object.fromEntries(rubric.map((id) => [id, 1])), notes: "" });
+  await business[0].refused("PRIZE_CLOSED", "PUT", "/api/prize", { projectId: projects[1] });
+  check("the prize winner is kept", (await prized()) === "Project 4", await prized());
   check("the site says goodbye", (await voters[0].page("/vote")).visible.includes("safe to turn off your computer"));
   await judges[0].page("/leaderboard");
   rows = await table();

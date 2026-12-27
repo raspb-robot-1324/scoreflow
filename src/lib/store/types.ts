@@ -4,6 +4,7 @@ import type {
   JudgeAssignment,
   JudgeScore,
   PeerBallot,
+  PrizePick,
   Project,
   ProjectChecks,
   User,
@@ -87,6 +88,10 @@ export interface Store {
   listScoresByJudge(judgeId: string): Promise<JudgeScore[]>;
   listScoresForProject(projectId: string): Promise<JudgeScore[]>;
   saveScore(score: JudgeScore): Promise<void>;
+
+  getPrizePick(eventId: string): Promise<PrizePick | null>;
+  /** Replaces the event's earlier choice. */
+  savePrizePick(pick: PrizePick): Promise<void>;
 
   getSnapshot(eventId: string): Promise<EventSnapshot | null>;
 

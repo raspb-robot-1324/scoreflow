@@ -14,6 +14,8 @@ export function linksFor(role: Role | undefined): NavLink[] {
       return [{ href: "/vote", label: "nav.vote" }, PROJECTS];
     case "judge":
       return [{ href: "/judge", label: "nav.judge" }, PROJECTS, RESULTS];
+    case "entrepreneur":
+      return [{ href: "/prize", label: "nav.prize" }, PROJECTS];
     case "admin":
       return [{ href: "/admin", label: "nav.admin" }, PROJECTS, RESULTS];
     case "unassigned":

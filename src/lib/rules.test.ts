@@ -7,12 +7,14 @@ import { primaryEvent, publicEvent } from "./events";
 import {
   canBrowseProjects,
   canEditSubmissions,
+  canPickPrize,
   canScore,
+  canSeeResults,
   canVote,
 } from "./phase-access";
 import { limitAttempts } from "./rate-limit";
 import { adminSchema, saveFieldsSchema } from "./schemas";
-import { buildResults, computeJudgeScore, defaultRubric } from "./scoring";
+import { buildResults, computeJudgeScore, defaultRubric, prizeWinner } from "./scoring";
 import { tally, warningsFor } from "./preflight";
 import { createSeedData } from "./seed";
 import {
@@ -48,13 +50,21 @@ describe("sessions", () => {
 describe("who can do what, when", () => {
   const allowed = (
     check: typeof canVote,
-    role: "participant" | "voter" | "judge" | "admin",
+    role: "participant" | "voter" | "judge" | "entrepreneur" | "admin",
   ) => PHASES.filter((phase) => check(phase, { role }));
   it("follows the phases", () => {
     expect(allowed(canVote, "voter")).toEqual(["voting"]);
     expect(allowed(canVote, "admin")).toEqual([]);
     expect(allowed(canScore, "judge")).toEqual(["voting", "judging"]);
     expect(allowed(canScore, "voter")).toEqual([]);
+    expect(allowed(canPickPrize, "entrepreneur")).toEqual(["voting", "judging"]);
+    for (const other of ["participant", "voter", "judge", "admin"] as const) {
+      expect(allowed(canPickPrize, other)).toEqual([]);
+    }
+    for (const check of [canVote, canScore, canEditSubmissions]) {
+      expect(allowed(check, "entrepreneur")).toEqual([]);
+    }
+    expect(canSeeResults({ role: "entrepreneur" })).toBe(false);
     expect(allowed(canEditSubmissions, "participant")).toEqual(["submission"]);
     expect(allowed(canEditSubmissions, "admin")).toEqual(PHASES);
     expect(allowed(canBrowseProjects, "judge")).toEqual([
@@ -92,6 +102,7 @@ describe("results", () => {
     peerBallots: [],
     assignments: [],
     judgeScores: [],
+    prizePick: null,
     ...overrides,
   });
   const score = (judgeId: string, projectId: string, value: number) => ({
@@ -152,6 +163,17 @@ describe("results", () => {
     );
     expect(publicChoice[0]).toMatchObject({ projectId: "A", peerVotes: 2 });
     expect(judges.every((e) => e.judgesCompleted === 0)).toBe(true);
+  });
+  it("gives the prize to the team's choice, unless it's out or its author is", () => {
+    const team = { id: "e1", name: "", email: "", role: "entrepreneur" as const, eventId: event.id };
+    const prizePick = { eventId: event.id, projectId: "A", pickedBy: "e1", pickedAt: "" };
+    const winner = (overrides: Partial<EventSnapshot>) =>
+      prizeWinner(snapshot({ users: [team], prizePick, ...overrides }))?.id;
+    expect(winner({})).toBe("A");
+    expect(winner({ prizePick: null })).toBeUndefined();
+    expect(winner({ projects: [{ ...a, vetoed: true }, b] })).toBeUndefined();
+    expect(winner({ users: [{ ...team, role: "voter" }] })).toBeUndefined();
+    expect(winner({ users: [{ ...team, eventId: "other" }] })).toBeUndefined();
   });
   describe("a ranked ballot", () => {
     const points = (ballots: string[][], overrides: Partial<EventSnapshot> = {}) => {
@@ -448,7 +470,7 @@ it("lists what a write-up still needs", () => {
 
 describe("organizer checklist", () => {
   const seed = createSeedData();
-  const snapshot = { ...seed, event: seed.events[0] };
+  const snapshot = { ...seed, event: seed.events[0], prizePick: null };
   it("counts what's done and what's missing", () => {
     expect(tally(snapshot)).toEqual({
       projects: 9,
@@ -462,6 +484,7 @@ describe("organizer checklist", () => {
       incomplete: 1,
       withoutBooth: 1,
       withoutJudge: 0,
+      prizeMissing: true,
     });
   });
   it("warns only about what matters for the next phase", () => {
@@ -470,6 +493,7 @@ describe("organizer checklist", () => {
     expect(warningsFor("closed", now)).toEqual([
       { id: "missingScores", count: 11 },
       { id: "missingBallots", count: 1 },
+      { id: "noPrize", count: 1 },
     ]);
   });
 });

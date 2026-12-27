@@ -7,6 +7,7 @@ import type {
   JudgeAssignment,
   JudgeScore,
   PeerBallot,
+  PrizePick,
   Project,
   User,
 } from "../types";
@@ -25,6 +26,7 @@ const EVENT_COLUMNS: Record<keyof EventConfig, string> = {
   participantJoinCode: "participant_join_code",
   voterJoinCode: "voter_join_code",
   judgeInviteCode: "judge_invite_code",
+  entrepreneurJoinCode: "entrepreneur_join_code",
   organizerJoinCode: "organizer_join_code",
   peerVoteLimit: "peer_vote_limit",
   peerVotePoints: "peer_vote_points",
@@ -69,6 +71,7 @@ const PROJECT_COLUMNS: Record<keyof ProjectRow, string> = {
 /** Cleared text fields are stored as null in these columns. */
 const NULLABLE = new Set([
   "phase_ends_at",
+  "entrepreneur_join_code",
   "organizer_join_code",
   "owner_id",
   "website_url",
@@ -107,6 +110,7 @@ function toEvent(row: Row): EventConfig {
     participantJoinCode: text(row.participant_join_code),
     voterJoinCode: text(row.voter_join_code),
     judgeInviteCode: text(row.judge_invite_code),
+    entrepreneurJoinCode: text(row.entrepreneur_join_code),
     organizerJoinCode: text(row.organizer_join_code),
     peerVoteLimit: Number(row.peer_vote_limit),
     peerVotePoints: Number(row.peer_vote_points),
@@ -181,6 +185,30 @@ const toScore = (row: Row): JudgeScore => ({
   notes: optional(row.notes),
   submittedAt: text(row.submitted_at),
 });
+
+const toPrizePick = (row: Row): PrizePick => ({
+  eventId: text(row.event_id),
+  projectId: text(row.project_id),
+  pickedBy: text(row.picked_by),
+  pickedAt: text(row.picked_at),
+});
+
+/**
+ * Saves an event, leaving out the entrepreneurship code if the database doesn't
+ * have it yet: until the prize migration runs, everything else must still work.
+ */
+async function writeEvent<T extends { error: PostgrestError | null }>(
+  row: Row,
+  write: (row: Row) => PromiseLike<T>,
+): Promise<T> {
+  const result = await write(row);
+  const { entrepreneur_join_code: code, ...rest } = row;
+  const missing =
+    code !== undefined &&
+    (result.error?.code === "PGRST204" || result.error?.code === "42703") &&
+    result.error.message.includes("entrepreneur_join_code");
+  return missing ? write(rest) : result;
+}
 
 /**
  * Turns a database error into something the UI can explain. Triggers in the
@@ -282,13 +310,13 @@ export function createSupabaseStore(
     insertEvent(event) {
       const row = toRow<EventConfig>(event, EVENT_COLUMNS);
       if (!row.phase_ends_at) delete row.phase_ends_at;
-      return run("insertEvent", sb.from("events").insert(row));
+      return run("insertEvent", writeEvent(row, (r) => sb.from("events").insert(r)));
     },
     updateEvent(id, patch: EventPatch) {
       const row = { ...toRow<EventConfig>(patch, EVENT_COLUMNS), updated_at: now() };
       return one(
         "updateEvent",
-        sb.from("events").update(row).eq("id", id).select("*").maybeSingle(),
+        writeEvent(row, (r) => sb.from("events").update(r).eq("id", id).select("*").maybeSingle()),
         toEvent,
       );
     },
@@ -532,14 +560,40 @@ export function createSupabaseStore(
         ),
       ),
 
+    async getPrizePick(eventId) {
+      const { data, error } = await sb
+        .from("prize_picks")
+        .select("*")
+        .eq("event_id", eventId)
+        .maybeSingle();
+      // No table before the prize migration: nobody has chosen anything.
+      if (error?.code === "PGRST205" || error?.code === "42P01") return null;
+      if (error) throw toAppError(error, "getPrizePick");
+      return data ? toPrizePick(data) : null;
+    },
+    savePrizePick: (pick) =>
+      run(
+        "savePrizePick",
+        sb.from("prize_picks").upsert(
+          {
+            event_id: pick.eventId,
+            project_id: pick.projectId,
+            picked_by: pick.pickedBy,
+            picked_at: pick.pickedAt,
+          },
+          { onConflict: "event_id" },
+        ),
+      ),
+
     async getSnapshot(eventId) {
       const event = await this.getEvent(eventId);
       if (!event) return null;
-      const [members, organizers, projects, peerBallots] = await Promise.all([
+      const [members, organizers, projects, peerBallots, prizePick] = await Promise.all([
         all("snapshot", "profiles", "event_id", [eventId], ["created_at", "id"], toUser),
         all("snapshot", "profiles", "role", ["admin"], ["created_at", "id"], toUser),
         this.listProjects(eventId),
         all("snapshot", "peer_ballots", "event_id", [eventId], ["voter_id"], toBallot),
+        this.getPrizePick(eventId),
       ]);
       const ids = projects.map((project) => project.id);
       const [assignments, judgeScores] = await Promise.all([
@@ -549,7 +603,7 @@ export function createSupabaseStore(
       const users = [
         ...new Map([...members, ...organizers].map((user) => [user.id, user])).values(),
       ];
-      return { event, users, projects, peerBallots, assignments, judgeScores };
+      return { event, users, projects, peerBallots, assignments, judgeScores, prizePick };
     },
 
     async uploadImage(path, bytes, contentType) {

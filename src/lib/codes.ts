@@ -34,6 +34,7 @@ export function resolveJoinCode(
       [event.participantJoinCode, "participant"],
       [event.voterJoinCode, "voter"],
       [event.judgeInviteCode, "judge"],
+      [event.entrepreneurJoinCode, "entrepreneur"],
       [event.organizerJoinCode, "admin"],
     ];
     // An unset code must never match, whatever was typed.

@@ -111,6 +111,7 @@ const WHERE = {
   noVoters: "codes",
   missingScores: "judges",
   missingBallots: null,
+  noPrize: null,
 } as const;
 
 function WarningList({

@@ -6,19 +6,20 @@ import { createSupabaseStore } from "../supabase";
 import type { Store } from "../types";
 
 const LIVE_SCHEMA = path.join(__dirname, "live-schema.sql");
-export const MIGRATION = path.join(
-  process.cwd(),
-  "supabase/migrations/20261226000000_event_hardening.sql",
-);
+/** In the order they run on the live database. */
+export const MIGRATIONS = [
+  "20261226000000_event_hardening.sql",
+  "20261227000000_entrepreneurship_prize.sql",
+].map((name) => path.join(process.cwd(), "supabase/migrations", name));
 
 const readSql = (file: string) => readFileSync(file, "utf8");
 
 /** A real Postgres, in this process, shaped like the live database. */
-export async function createDatabase(options: { hardened: boolean }) {
+export async function createDatabase({ migrations = MIGRATIONS.length } = {}) {
   const db = new PGlite();
   await db.exec("set timezone to 'UTC';");
   await db.exec(readSql(LIVE_SCHEMA));
-  if (options.hardened) await db.exec(readSql(MIGRATION));
+  for (const file of MIGRATIONS.slice(0, migrations)) await db.exec(readSql(file));
   return db;
 }
 
@@ -249,8 +250,8 @@ function createFetch(db: PGlite, files: Set<string>): typeof fetch {
 }
 
 export async function createInMemorySupabase(options: {
-  hardened: boolean;
-}): Promise<{ store: Store; db: PGlite; files: Set<string> }> {
+  migrations?: number;
+} = {}): Promise<{ store: Store; db: PGlite; files: Set<string> }> {
   const db = await createDatabase(options);
   const files = new Set<string>();
   const store = createSupabaseStore(

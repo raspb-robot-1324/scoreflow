@@ -16,7 +16,7 @@ Opens on <http://localhost:4311> with nine made-up projects and a list of demo
 people on `/login`. It saves to `data/store.json` and can't reach the live
 database. There is one email and password per role in
 [src/lib/seed.ts](./src/lib/seed.ts) (`TEST_LOGINS`). Demo codes: `BHX-HACK` (presenter), `BHX-VOTE` (public), `BHX-JUDGE`,
-`BHX-ORG`.
+`BHX-ENTRE` (entrepreneurship team), `BHX-ORG`.
 
 `npm run dev` uses `.env.local`. **If the live Supabase keys are in there, you
 are editing the live event.**
@@ -25,7 +25,7 @@ are editing the live event.**
 |---|---|
 | `npm run dev:local` | The app on test data |
 | `npm test` | Rules, database and translations |
-| `npm run build && npm run rehearsal` | Plays a whole event with 289 people against the production build, on throwaway data |
+| `npm run build && npm run rehearsal` | Plays a whole event with 291 people against the production build, on throwaway data |
 | `npm run lint`, `npm run typecheck` | Code checks |
 
 ## Settings
@@ -45,15 +45,17 @@ error rather than saving votes somewhere they'd be lost.
 
 Everything is in the control panel (`/admin`).
 
-1. **Codes**: share one per group. Presenters, public, judges and organizers
-   each have their own, and the code decides what someone can do.
+1. **Codes**: share one per group. Presenters, public, judges, the
+   entrepreneurship team and organizers each have their own, and the code decides what someone can do.
 2. **Now**: open submissions when hacking starts. The timer is only shown to
    people; nothing closes until an organizer moves to the next phase.
 3. **Projects**: number the tables, then print the signs.
 4. **Judges**: share out the projects.
 5. **Now**: open voting. This locks the project pages. Judges can score from
    here until the event closes.
-6. **Now**: move to judging to end the vote, and close the event when judges
+6. The entrepreneurship team chooses its winner on its own page, from the opening
+   of voting until the event closes. The choice shows up in the results.
+7. **Now**: move to judging to end the vote, and close the event when judges
    are done. Results are only ever visible to judges and organizers.
 
 Someone used the wrong code, or forgot their password? **People** fixes both.

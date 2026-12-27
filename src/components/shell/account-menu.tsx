@@ -7,7 +7,7 @@ import type { Role, SessionUser } from "@/lib/types";
 import { useAction } from "@/lib/use-action";
 import { PixelIcon } from "../ui/pixel-icon";
 
-const PREVIEWS = ["participant", "voter", "judge"] as const;
+const PREVIEWS = ["participant", "voter", "judge", "entrepreneur"] as const;
 
 export function AccountMenu({
   user,

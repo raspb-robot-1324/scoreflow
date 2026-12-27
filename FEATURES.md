@@ -8,19 +8,20 @@
 | **Presenter** | Their project, projects | Writes the project page with up to 3 teammates |
 | **Public** | Ballot, projects | Ranks their favourites (3 by default) |
 | **Judge** | Their tables, projects, results | Scores with the event's rubric |
+| **Entrepreneurship team** | Projects, their prize | Chooses who wins "Meilleur potentiel entrepreneurial" |
 | **Organizer** | Everything | Runs the event, and can score too |
 
 An account gets its role from the code it signs up with. Presenters can't vote.
 
 ## Phases
 
-| | Presenters | Public | Judges |
-|---|---|---|---|
-| **Before the event** | Sign up | Sign up | Sign up |
-| **Submissions** | Write their page | Browse | Browse |
-| **Voting** | See their table; the page is locked | Vote | Score |
-| **Judging** | Stay at their table | See what they picked | Score |
-| **Closed** | | | See the results |
+| | Presenters | Public | Judges | Entrepreneurship team |
+|---|---|---|---|---|
+| **Before the event** | Sign up | Sign up | Sign up | Sign up |
+| **Submissions** | Write their page | Browse | Browse | Browse |
+| **Voting** | See their table; the page is locked | Vote | Score | Choose their winner |
+| **Judging** | Stay at their table | See what they picked | Score | Choose their winner |
+| **Closed** | | | See the results | |
 
 Only an organizer changes the phase, and can go back. Open pages follow by
 themselves.
@@ -44,7 +45,10 @@ themselves.
 - Judges tap a number per criterion. No default score: a sheet can't be saved
   half done. Unsaved scores survive a reload.
 - Two separate rankings: judges, and Public's Choice. Ties are shown as ties.
-- Ballots and scores only count while their author still has the right role.
+- The entrepreneurship team shares one choice for its prize, from the opening of
+  voting until the event closes. The last choice counts. It changes neither ranking,
+  and only judges and organizers see it.
+- Ballots, scores and the prize only count while their author still has the right role.
 
 ## Organizers
 

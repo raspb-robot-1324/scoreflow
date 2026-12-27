@@ -6,5 +6,6 @@ export const HOME: Record<Role, string> = {
   participant: "/submit",
   voter: "/vote",
   judge: "/judge",
+  entrepreneur: "/prize",
   admin: "/admin",
 };

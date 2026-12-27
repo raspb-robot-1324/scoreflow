@@ -13,24 +13,26 @@ export const STORES: [string, () => Promise<Store>][] = [
       createLocalStore({
         file: null,
         seed: () => ({
-          version: 2,
+          version: 3,
           events: [],
           users: [],
           projects: [],
           peerBallots: [],
           assignments: [],
           judgeScores: [],
+          prizePicks: [],
           passwords: {},
         }),
       }),
   ],
   [
-    "Supabase before the migration",
-    async () => (await createInMemorySupabase({ hardened: false })).store,
+    // The live database as it is until the prize migration runs.
+    "Supabase before the prize migration",
+    async () => (await createInMemorySupabase({ migrations: 1 })).store,
   ],
   [
-    "Supabase after the migration",
-    async () => (await createInMemorySupabase({ hardened: true })).store,
+    "Supabase after every migration",
+    async () => (await createInMemorySupabase()).store,
   ],
 ];
 
@@ -49,6 +51,7 @@ export function eventFixture(
     participantJoinCode: `HACK-${tag}`,
     voterJoinCode: `VOTE-${tag}`,
     judgeInviteCode: `JUDGE-${tag}`,
+    entrepreneurJoinCode: `ENTRE-${tag}`,
     organizerJoinCode: `ORG-${tag}`,
     peerVoteLimit: 3,
     peerVotePoints: 1,

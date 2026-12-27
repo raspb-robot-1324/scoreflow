@@ -35,6 +35,11 @@ export function canScore(phase: Phase, viewer: Viewer): boolean {
   return isStaff(viewer) && (phase === "voting" || phase === "judging");
 }
 
+/** The entrepreneurship team visits the tables at the same time as the judges. */
+export function canPickPrize(phase: Phase, viewer: Viewer): boolean {
+  return viewer?.role === "entrepreneur" && (phase === "voting" || phase === "judging");
+}
+
 /** Vetoes, AI flags, link checks and rankings stay between organizers and judges. */
 export const canSeeModeration = isStaff;
 export const canSeeResults = isStaff;

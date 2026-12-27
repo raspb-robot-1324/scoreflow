@@ -7,6 +7,7 @@ import { compareBooths } from "@/lib/assign";
 import { getTranslator } from "@/lib/i18n/server";
 import { canBrowseProjects, isStaff } from "@/lib/phase-access";
 import { rankedPicks } from "@/lib/scoring";
+import { loadPrize } from "@/lib/services/prize";
 import { getStore } from "@/lib/store";
 import { getViewer } from "@/lib/viewer";
 import { projectSummary } from "@/lib/views";
@@ -40,6 +41,10 @@ export default async function ProjectsPage() {
     rankedPicks(ballot, projects).forEach((id, i) => {
       marks[id] = t.nth("vote.place", i + 1);
     });
+  }
+  if (user?.role === "entrepreneur") {
+    const { winner } = await loadPrize(event);
+    if (winner) marks[winner.id] = t("prize.chosen");
   }
   if (user && isStaff(user)) {
     const [assignments, scores] = await Promise.all([

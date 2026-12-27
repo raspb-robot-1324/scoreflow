@@ -8,7 +8,7 @@ import { Window } from "../ui/window";
 import { useAdmin } from "./use-admin";
 
 export type CodeCard = {
-  role: "participant" | "voter" | "judge" | "admin";
+  role: "participant" | "voter" | "judge" | "entrepreneur" | "admin";
   code: string;
   link: string;
   /** Drawn on the server. */
@@ -20,7 +20,7 @@ export function CodesPanel({ codes }: { codes: CodeCard[] }) {
   const { act } = useAdmin();
   return (
     <>
-      <div className="grid items-start gap-6 md:grid-cols-2 xl:grid-cols-4">
+      <div className="grid items-start gap-6 md:grid-cols-2 xl:grid-cols-3">
         {codes.map((card) => (
           <CodeWindow key={card.role} card={card} />
         ))}

@@ -86,7 +86,7 @@ async function Panel({
     );
   }
 
-  const { event, users, assignments, judgeScores, peerBallots } = snapshot;
+  const { event, users, assignments, judgeScores, peerBallots, prizePick } = snapshot;
   const projects = [...snapshot.projects].sort(compareBooths);
   const byName = [...users].sort((a, b) => a.name.localeCompare(b.name));
 
@@ -152,6 +152,7 @@ async function Panel({
             scored: judgeScores.filter((score) => score.judgeId === id).length,
             assigned: assignments.filter((a) => a.judgeId === id).length,
             voted: voters.has(id),
+            pickedPrize: prizePick?.pickedBy === id,
           }))}
         />
       );
@@ -162,6 +163,7 @@ async function Panel({
         ["participant", event.participantJoinCode],
         ["voter", event.voterJoinCode],
         ["judge", event.judgeInviteCode],
+        ["entrepreneur", event.entrepreneurJoinCode],
         ["admin", event.organizerJoinCode],
       ] as const;
       return (

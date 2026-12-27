@@ -22,9 +22,10 @@ export type AdminPerson = {
   scored: number;
   assigned: number;
   voted: boolean;
+  pickedPrize: boolean;
 };
 
-const ROLES = ["participant", "voter", "judge", "admin"] as const;
+const ROLES = ["participant", "voter", "judge", "entrepreneur", "admin"] as const;
 const FILTERS = ["all", ...ROLES, "teamless"] as const;
 type Filter = (typeof FILTERS)[number];
 /** Enough to browse; past this, searching is quicker. */
@@ -198,6 +199,7 @@ function PersonRow({ person, isMe }: { person: AdminPerson; isMe: boolean }) {
               </p>
             )}
             {person.voted && <p>{t("people.removeVote")}</p>}
+            {person.pickedPrize && <p>{t("people.removePrize")}</p>}
             {person.scored > 0 && <p>{t.count("people.removeScores", person.scored)}</p>}
             {person.assigned > 0 && <p>{t("people.removeJudge")}</p>}
             <p>{t("people.removeBack")}</p>

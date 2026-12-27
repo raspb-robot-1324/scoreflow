@@ -3,7 +3,7 @@ import { AppError } from "@/lib/errors";
 import { primaryEvent } from "@/lib/events";
 import { route } from "@/lib/http";
 import { canSeeResults } from "@/lib/phase-access";
-import { buildResults } from "@/lib/scoring";
+import { buildResults, prizeWinner } from "@/lib/scoring";
 import { getStore } from "@/lib/store";
 
 /** Quotes a cell, and stops spreadsheets from running it as a formula. */
@@ -24,6 +24,7 @@ export const GET = route(async () => {
   if (!snapshot) throw new AppError("EVENT_NOT_FOUND");
 
   const { judges, publicChoice } = buildResults(snapshot);
+  const winner = prizeWinner(snapshot);
   const projects = new Map(snapshot.projects.map((p) => [p.id, p]));
   const rows = [
     [
@@ -37,6 +38,7 @@ export const GET = route(async () => {
       "judges_assigned",
       "public_choice_votes",
       "public_choice_points",
+      "entrepreneurship_prize",
       "disqualified",
       "ai_flagged",
       "github",
@@ -59,6 +61,7 @@ export const GET = route(async () => {
         entry.judgesAssigned,
         entry.peerVotes,
         entry.peerPoints,
+        entry.projectId === winner?.id ? "yes" : "no",
         entry.disqualified ? "yes" : "no",
         project.aiFlagged ? "yes" : "no",
         project.githubUrl,

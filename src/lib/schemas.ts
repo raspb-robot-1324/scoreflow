@@ -79,13 +79,14 @@ export const imageActionSchema = z.object({
 });
 
 export const ballotSchema = z.object({ projectIds: z.array(id).max(50) });
+export const prizeSchema = z.object({ projectId: id });
 export const scoreSchema = z.object({
   projectId: id,
   scores: z.record(z.string(), z.number()),
   notes: z.string().max(4000).optional(),
 });
 export const previewSchema = z.object({
-  role: z.enum(["participant", "voter", "judge"]).nullable(),
+  role: z.enum(["participant", "voter", "judge", "entrepreneur"]).nullable(),
 });
 
 const endsAt = z.iso.datetime({ offset: true }).nullable();
@@ -141,7 +142,7 @@ export const adminSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("setRole"),
     userId: id,
-    role: z.enum(["unassigned", "participant", "voter", "judge", "admin"]),
+    role: z.enum(["unassigned", "participant", "voter", "judge", "entrepreneur", "admin"]),
   }),
   z.object({ action: z.literal("removeFromTeam"), userId: id }),
   z.object({ action: z.literal("resetPassword"), userId: id }),

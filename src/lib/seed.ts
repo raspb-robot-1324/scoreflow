@@ -4,6 +4,7 @@ import type {
   CheckStatus,
   EventConfig,
   EventSnapshot,
+  PrizePick,
   Project,
   ProjectChecks,
   User,
@@ -11,13 +12,14 @@ import type {
 
 /** The local store's file. Bump `version` to make old files start over. */
 export interface LocalData {
-  version: 2;
+  version: 3;
   events: EventConfig[];
   users: User[];
   projects: Project[];
   peerBallots: EventSnapshot["peerBallots"];
   assignments: EventSnapshot["assignments"];
   judgeScores: EventSnapshot["judgeScores"];
+  prizePicks: PrizePick[];
   /** User id to salted hash. */
   passwords: Record<string, string>;
 }
@@ -31,6 +33,7 @@ const EVENT_ID = "event-brebeufhx-10";
 export const TEST_LOGINS = [
   { userId: "alex", role: "organizer", email: "organizer@example.com", password: "local-organizer" },
   { userId: "camille", role: "judge", email: "judge@example.com", password: "local-judge" },
+  { userId: "maude", role: "entrepreneurship", email: "entrepreneur@example.com", password: "local-entrepreneur" },
   { userId: "riley", role: "public", email: "voter@example.com", password: "local-voter" },
   { userId: "team1-1", role: "presenter", email: "presenter@example.com", password: "local-presenter" },
 ];
@@ -222,6 +225,7 @@ export function createSeedData(): LocalData {
     person("camille", "Camille Rousseau", "judge"),
     person("sam", "Sam Okafor", "judge"),
     person("dina", "Dina Karam", "judge"),
+    person("maude", "Maude Gervais", "entrepreneur"),
   ];
   const voters = [
     person("riley", "Riley Bouchard", "voter"),
@@ -280,6 +284,7 @@ export function createSeedData(): LocalData {
     participantJoinCode: "BHX-HACK",
     voterJoinCode: "BHX-VOTE",
     judgeInviteCode: "BHX-JUDGE",
+    entrepreneurJoinCode: "BHX-ENTRE",
     organizerJoinCode: "BHX-ORG",
     peerVoteLimit: 3,
     peerVotePoints: 1,
@@ -308,7 +313,7 @@ export function createSeedData(): LocalData {
   });
 
   return {
-    version: 2,
+    version: 3,
     events: [event],
     users,
     projects,
@@ -334,6 +339,7 @@ export function createSeedData(): LocalData {
       score("sam", 6, [6, 10, 9, 8, 10]),
       score("sam", 7, [8, 8, 9, 7, 7]),
     ],
+    prizePicks: [],
     passwords: {},
   };
 }

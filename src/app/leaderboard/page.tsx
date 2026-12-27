@@ -5,7 +5,7 @@ import { Page } from "@/components/shell/page";
 import { Window } from "@/components/ui/window";
 import { getLocale, getTranslator } from "@/lib/i18n/server";
 import { tally } from "@/lib/preflight";
-import { buildResults, placePoints } from "@/lib/scoring";
+import { buildResults, placePoints, prizeWinner } from "@/lib/scoring";
 import { getStore } from "@/lib/store";
 import type { LeaderboardEntry } from "@/lib/types";
 import { requireViewer } from "@/lib/viewer";
@@ -33,6 +33,7 @@ export default async function ResultsPage() {
 
   const { judges, publicChoice } = buildResults(snapshot);
   const now = tally(snapshot);
+  const winner = prizeWinner(snapshot);
   const missing = now.scoresExpected - now.scoresDone;
   const projects = new Map(snapshot.projects.map((p) => [p.id, p]));
   const number = new Intl.NumberFormat(`${locale}-CA`);
@@ -125,6 +126,21 @@ export default async function ResultsPage() {
           )}
         </Window>
       </div>
+      {(winner || now.prizeMissing) && (
+        <Window title={t("prize.name")}>
+          <p className="mb-3.5 leading-snug">{t("results.prizeText")}</p>
+          {winner ? (
+            <Link
+              href={`/projects/${winner.id}`}
+              className="sheet block px-4 py-3 font-px text-[43px] leading-[0.95] text-deep no-underline hover:bg-ice"
+            >
+              {winner.name}
+            </Link>
+          ) : (
+            <p className="sheet px-4 py-3">{t("prize.none")}</p>
+          )}
+        </Window>
+      )}
     </Page>
   );
 }

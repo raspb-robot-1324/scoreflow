@@ -7,7 +7,7 @@ import {
   it,
   vi,
 } from "vitest";
-import { buildResults } from "../../scoring";
+import { buildResults, prizeWinner } from "../../scoring";
 import { setStoreForTests, type Store } from "../../store";
 import {
   eventFixture,
@@ -29,6 +29,7 @@ import {
   register,
 } from "../membership";
 import * as organizer from "../organizer";
+import { loadPrize, pickPrize } from "../prize";
 import { addImage, saveFields } from "../projects";
 import { castBallot } from "../voting";
 
@@ -545,6 +546,110 @@ export function describeRules(index: number) {
         ).toBe("JUDGES_ONLY");
         await organizer.setVeto(project.id, true);
         expect(await save(project.id)).toBe("PROJECT_DISQUALIFIED");
+      });
+    });
+
+    // Without its migration the prize doesn't exist yet, and nothing else breaks.
+    const hasPrize = index !== 1;
+    it.runIf(!hasPrize)("shows no prize before its migration, and still replaces codes", async () => {
+      expect((await store.getEvent(event.id))?.entrepreneurJoinCode).toBe("");
+      expect(await errorCode(previewCode(event.entrepreneurJoinCode))).toBe("CODE_INVALID");
+      expect(await loadPrize(event)).toMatchObject({ winner: null });
+      expect((await store.getSnapshot(event.id))?.prizePick).toBeNull();
+      await organizer.regenerateCodes(event.id);
+      const after = (await store.getEvent(event.id))!;
+      expect(after.voterJoinCode).not.toBe(event.voterJoinCode);
+      expect(after.judgeInviteCode).not.toBe(event.judgeInviteCode);
+    });
+
+    describe.runIf(hasPrize)("the entrepreneurship prize", () => {
+      const join = (name: string) =>
+        register({
+          name,
+          email: `${name}-${event.id}@x.co`,
+          password: "long enough",
+          code: event.entrepreneurJoinCode,
+        });
+      const winner = async () => {
+        const snapshot = (await store.getSnapshot(event.id))!;
+        const id = prizeWinner(snapshot)?.id;
+        expect((await loadPrize(snapshot.event)).winner?.id).toBe(id);
+        return id;
+      };
+
+      it("has its own code, replaced with the others", async () => {
+        expect(await join("ana")).toMatchObject({ role: "entrepreneur", eventId: event.id });
+        await organizer.regenerateCodes(event.id);
+        expect((await store.getEvent(event.id))?.entrepreneurJoinCode).toMatch(/^ENTRE-/);
+        expect(await errorCode(join("bo"))).toBe("CODE_INVALID");
+      });
+
+      it("is one choice for the whole team: the last one", async () => {
+        const [a, b] = ids(await projects(2));
+        const [ana, bo] = [await join("ana"), await join("bo")];
+        await phase("voting");
+        expect(await winner()).toBeUndefined();
+        await pickPrize(ana, a);
+        expect(await winner()).toBe(a);
+        await phase("judging");
+        await pickPrize(bo, b);
+        expect(await winner()).toBe(b);
+        expect((await loadPrize(event)).author?.id).toBe(bo.id);
+      });
+
+      it("changes neither ranking", async () => {
+        const [a, b] = ids(await projects(2));
+        const ana = await join("ana");
+        await phase("voting");
+        const before = buildResults((await store.getSnapshot(event.id))!);
+        await pickPrize(ana, a);
+        await pickPrize(ana, b);
+        expect(buildResults((await store.getSnapshot(event.id))!)).toEqual(before);
+      });
+
+      it("checks every rule", async () => {
+        const [a, b] = ids(await projects(2));
+        const ana = await join("ana");
+        const pick = (user: User, id: string) => errorCode(pickPrize(user, id));
+        expect(await pick(ana, a)).toBe("PRIZE_CLOSED");
+        await phase("voting");
+        for (const role of ["participant", "voter", "judge", "admin"] as const) {
+          expect(await pick(await person(store, role, event.id), a)).toBe("ENTREPRENEURS_ONLY");
+        }
+        expect(await pick(ana, "nope")).toBe("PROJECT_NOT_FOUND");
+        const elsewhere = eventFixture({ phase: "voting" });
+        await store.insertEvent(elsewhere);
+        const foreign = projectFixture(elsewhere.id);
+        await store.insertProject(foreign);
+        expect(await pick(ana, foreign.id)).toBe("PROJECT_NOT_FOUND");
+        await organizer.setVeto(b, true);
+        expect(await pick(ana, b)).toBe("PROJECT_DISQUALIFIED");
+        expect(await errorCode(castBallot(ana, [a]))).toBe("VOTERS_ONLY");
+        expect(await errorCode(saveScore(ana, { projectId: a, scores: fullScores(5) }))).toBe("JUDGES_ONLY");
+        expect(await pick(ana, a)).toBe("OK");
+        await phase("closed");
+        expect(await pick(ana, a)).toBe("PRIZE_CLOSED");
+        expect(await winner()).toBe(a);
+      });
+
+      it("goes to nobody once its project or its author is out", async () => {
+        const [a, b] = ids(await projects(2));
+        const admin = await person(store, "admin", event.id);
+        const ana = await join("ana");
+        await phase("voting");
+        await pickPrize(ana, a);
+        await organizer.setVeto(a, true);
+        expect(await winner()).toBeUndefined();
+        expect((await loadPrize(event)).lost).toBe(true);
+        await organizer.setVeto(a, false);
+        expect(await winner()).toBe(a);
+        await organizer.deleteProject(a);
+        expect(await store.getPrizePick(event.id)).toBeNull();
+        await pickPrize(ana, b);
+        await organizer.setRole(admin, event.id, ana.id, "voter");
+        expect(await winner()).toBeUndefined();
+        await organizer.removePerson(admin, event.id, ana.id);
+        expect(await store.getPrizePick(event.id)).toBeNull();
       });
     });
 

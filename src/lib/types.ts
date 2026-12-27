@@ -1,4 +1,4 @@
-export type Role = "unassigned" | "participant" | "voter" | "judge" | "admin";
+export type Role = "unassigned" | "participant" | "voter" | "judge" | "entrepreneur" | "admin";
 
 export type EventPhase =
   | "draft"
@@ -109,6 +109,15 @@ export interface PeerBallot {
   submittedAt: string;
 }
 
+/** The entrepreneurship team's choice for their prize. One per event. */
+export interface PrizePick {
+  eventId: string;
+  projectId: string;
+  /** Who chose last. */
+  pickedBy: string;
+  pickedAt: string;
+}
+
 export interface JudgeAssignment {
   judgeId: string;
   projectId: string;
@@ -133,6 +142,8 @@ export interface EventConfig {
   participantJoinCode: string;
   voterJoinCode: string;
   judgeInviteCode: string;
+  /** Empty until the prize migration has run. */
+  entrepreneurJoinCode: string;
   /** Empty when the event has no co-organizer code. */
   organizerJoinCode: string;
   peerVoteLimit: number;
@@ -162,6 +173,7 @@ export interface EventSnapshot {
   peerBallots: PeerBallot[];
   assignments: JudgeAssignment[];
   judgeScores: JudgeScore[];
+  prizePick: PrizePick | null;
 }
 
 export interface LeaderboardEntry {

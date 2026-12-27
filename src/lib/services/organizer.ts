@@ -34,6 +34,7 @@ const freshCodes = () => ({
   participantJoinCode: makeTrackCode("HACK"),
   voterJoinCode: makeTrackCode("VOTE"),
   judgeInviteCode: makeTrackCode("JUDGE"),
+  entrepreneurJoinCode: makeTrackCode("ENTRE"),
   organizerJoinCode: makeOrganizerCode(),
 });
 

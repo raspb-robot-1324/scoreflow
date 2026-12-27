@@ -66,7 +66,7 @@ export function createLocalStore(
     if (file) {
       try {
         const parsed = JSON.parse(await fs.readFile(file, "utf8")) as LocalData;
-        if (parsed.version === 2) return (memory.data = parsed);
+        if (parsed.version === 3) return (memory.data = parsed);
       } catch {
         // First run, or a file from an older version: start from the seed.
       }
@@ -197,6 +197,7 @@ export function createLocalStore(
         db.peerBallots = db.peerBallots.filter((b) => b.voterId !== userId);
         db.assignments = db.assignments.filter((a) => a.judgeId !== userId);
         db.judgeScores = db.judgeScores.filter((s) => s.judgeId !== userId);
+        db.prizePicks = db.prizePicks.filter((p) => p.pickedBy !== userId);
       }),
 
     listProjects: (eventId) =>
@@ -236,6 +237,7 @@ export function createLocalStore(
         db.projects = db.projects.filter((p) => p.id !== id);
         db.assignments = db.assignments.filter((a) => a.projectId !== id);
         db.judgeScores = db.judgeScores.filter((s) => s.projectId !== id);
+        db.prizePicks = db.prizePicks.filter((p) => p.projectId !== id);
         for (const user of db.users) {
           if (user.projectId === id) user.projectId = undefined;
         }
@@ -286,6 +288,14 @@ export function createLocalStore(
         db.judgeScores.push(score);
       }),
 
+    getPrizePick: (eventId) =>
+      read((db) => db.prizePicks.find((p) => p.eventId === eventId) ?? null),
+    savePrizePick: (pick) =>
+      write((db) => {
+        db.prizePicks = db.prizePicks.filter((p) => p.eventId !== pick.eventId);
+        db.prizePicks.push(pick);
+      }),
+
     getSnapshot: (eventId) =>
       read((db) => {
         const event = db.events.find((e) => e.id === eventId);
@@ -301,6 +311,7 @@ export function createLocalStore(
           peerBallots: db.peerBallots.filter((b) => b.eventId === eventId),
           assignments: db.assignments.filter((a) => ids.has(a.projectId)),
           judgeScores: db.judgeScores.filter((s) => ids.has(s.projectId)),
+          prizePick: db.prizePicks.find((p) => p.eventId === eventId) ?? null,
         };
       }),
 

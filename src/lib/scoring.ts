@@ -52,6 +52,18 @@ export function countedScores(snapshot: EventSnapshot): JudgeScore[] {
   return snapshot.judgeScores.filter((s) => judges.has(s.judgeId));
 }
 
+/** Who wins the entrepreneurship prize. Nobody if that project is disqualified. */
+export function prizeWinner({
+  event,
+  projects,
+  prizePick,
+  users,
+}: Pick<EventSnapshot, "event" | "projects" | "prizePick" | "users">): Project | null {
+  const author = users.find((u) => u.id === prizePick?.pickedBy);
+  if (author?.role !== "entrepreneur" || author.eventId !== event.id) return null;
+  return projects.find((p) => p.id === prizePick?.projectId && !p.vetoed) ?? null;
+}
+
 function rank(
   entries: LeaderboardEntry[],
   value: (entry: LeaderboardEntry) => number,

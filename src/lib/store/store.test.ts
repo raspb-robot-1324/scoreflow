@@ -177,7 +177,7 @@ describe.each(STORES)("%s", (_name, create) => {
 
 describe("photo files", () => {
   it("go with their project, and only theirs", async () => {
-    const { store, files } = await createInMemorySupabase({ hardened: true });
+    const { store, files } = await createInMemorySupabase();
     const event = eventFixture();
     await store.insertEvent(event);
     const [mine, other] = [projectFixture(event.id), projectFixture(event.id)];

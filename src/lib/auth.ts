@@ -13,7 +13,7 @@ import type { Role, SessionUser } from "./types";
 const SESSION_COOKIE = "bhx_session";
 const VIEW_AS_COOKIE = "bhx_view_as";
 
-export const VIEW_AS_ROLES = ["participant", "voter", "judge"] as const;
+export const VIEW_AS_ROLES = ["participant", "voter", "judge", "entrepreneur"] as const;
 
 function cookieOptions() {
   return {

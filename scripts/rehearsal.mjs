@@ -381,8 +381,8 @@ async function rehearse() {
   const { password } = (await admin({ action: "resetPassword", userId: lateId })).json;
   await new Person("Latecomer, new password").do("POST", "/api/auth/login", { email: "latecomer@example.com", password });
 
-  step("An organizer creates another one, and nobody else can");
-  const newcomer = { action: "createOrganizer", name: "New Organizer", email: "new-organizer@example.com" };
+  step("Organizers create accounts for organizers and judges, and nobody else can");
+  const newcomer = { action: "createAccount", role: "admin", name: "New Organizer", email: "new-organizer@example.com" };
   const signedIn = [presenters[4], voters[0], judges[0], business[0]];
   for (const person of signedIn) await person.refused("ORGANIZERS_ONLY", "POST", "/api/admin", newcomer);
   await new Person("Stranger").refused("SIGN_IN_REQUIRED", "POST", "/api/admin", newcomer);
@@ -406,6 +406,14 @@ async function rehearse() {
   await colleague.refused("MAIN_ADMIN_ONLY", "POST", "/api/admin", { action: "resetPassword", userId: bossId });
   await colleague.refused("MAIN_ADMIN_ONLY", "POST", "/api/admin", { action: "removePerson", userId: bossId });
   await colleague.do("POST", "/api/admin", { action: "resetPassword", userId: ownId });
+  const newJudge = { ...newcomer, role: "judge", email: "new-judge@example.com" };
+  for (const person of signedIn) await person.refused("ORGANIZERS_ONLY", "POST", "/api/admin", newJudge);
+  const judgeLogin = (await colleague.do("POST", "/api/admin", newJudge)).json;
+  const madeJudge = new Person("New judge");
+  const { role: judgeRole } = (await madeJudge.do("POST", "/api/auth/login", { email: judgeLogin.email, password: judgeLogin.password })).json;
+  check("the new account is a judge", judgeRole === "judge", judgeRole);
+  await madeJudge.page("/judge");
+  await madeJudge.refused("ORGANIZERS_ONLY", "POST", "/api/admin", newJudge);
   const theirCodes = (await colleague.page("/admin?tab=codes")).text;
   check("other organizers see the group codes, not the organizer one", theirCodes.includes(codes.judge) && !theirCodes.includes(codes.admin));
 

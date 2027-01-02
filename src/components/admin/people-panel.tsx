@@ -8,7 +8,7 @@ import type { Role } from "@/lib/types";
 import { Confirm } from "../ui/confirm";
 import { CopyButton } from "../ui/copy-button";
 import { Window } from "../ui/window";
-import { AddOrganizer } from "./add-organizer";
+import { AddPerson } from "./add-person";
 import { Row } from "./row";
 import { useAdmin } from "./use-admin";
 
@@ -56,7 +56,7 @@ export function PeoplePanel({
 
   return (
     <Window title={t("admin.people")}>
-      {mainAdmin && <AddOrganizer />}
+      <AddPerson mainAdmin={mainAdmin} />
       <input
         type="search"
         className="field"
@@ -167,7 +167,7 @@ function PersonRow({
           </Confirm>
         )}
         {locked ? (
-          <p className="leading-snug">{t("organizer.locked")}</p>
+          <p className="leading-snug">{t("people.locked")}</p>
         ) : (
           <Confirm
             trigger={

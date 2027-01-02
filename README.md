@@ -68,8 +68,9 @@ Everything is in the control panel (`/admin`).
     are done. Results are only ever visible to judges and organizers.
 
 Someone used the wrong code, or forgot their password? **People** fixes both. It is
-also where the main admin (`ORGANIZER_EMAIL`) creates accounts for the other
-organizers, so the organizer code can stay private.
+also where organizers create accounts for judges, and where the main admin
+(`ORGANIZER_EMAIL`) creates them for the other organizers, so those codes can stay
+private.
 
 ## Where things are
 

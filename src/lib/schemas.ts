@@ -163,7 +163,12 @@ export const adminSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("removeFromTeam"), userId: id }),
   z.object({ action: z.literal("resetPassword"), userId: id }),
   z.object({ action: z.literal("removePerson"), userId: id }),
-  // No role or password here: the server decides both.
-  z.strictObject({ action: z.literal("createOrganizer"), name: required(80), email }),
+  // No password here: the server picks it.
+  z.strictObject({
+    action: z.literal("createAccount"),
+    role: z.enum(["judge", "admin"]),
+    name: required(80),
+    email,
+  }),
 ]);
 export type AdminAction = z.input<typeof adminSchema>;

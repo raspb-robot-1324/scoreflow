@@ -75,7 +75,7 @@ export const POST = route(async (request) => {
       return organizer.resetPassword(user, eventId, body.userId);
     case "removePerson":
       return organizer.removePerson(user, eventId, body.userId);
-    case "createOrganizer":
-      return organizer.createOrganizer(user, eventId, body);
+    case "createAccount":
+      return organizer.createAccount(user, eventId, body);
   }
 });

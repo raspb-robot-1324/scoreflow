@@ -5,7 +5,7 @@ import {
   resolveJoinCode,
   type JoinableRole,
 } from "../codes";
-import { getOrganizerBootstrapEmail } from "../env";
+import { getMainAdminEmail } from "../env";
 import { AppError } from "../errors";
 import { publicEvent, primaryEvent } from "../events";
 import { canEditSubmissions, canFormTeams } from "../phase-access";
@@ -37,7 +37,7 @@ export async function register(input: {
   const match = input.code ? resolveJoinCode(events, input.code) : null;
   if (input.code && !match) throw new AppError("CODE_INVALID");
 
-  const isOrganizer = input.email === getOrganizerBootstrapEmail();
+  const isOrganizer = input.email === getMainAdminEmail();
   return store.createAccount({
     name: input.name,
     email: input.email,

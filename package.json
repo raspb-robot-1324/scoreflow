@@ -5,7 +5,7 @@
   "description": "BrébeufHx 10.0 judging platform adapted from Hack Club Podium",
   "scripts": {
     "dev": "next dev --webpack --port 4310",
-    "dev:local": "BHX_STORE=local NEXT_PUBLIC_ENABLE_DEMO=true next dev --webpack --port 4311",
+    "dev:local": "BHX_STORE=local ORGANIZER_EMAIL=organizer@example.com NEXT_PUBLIC_ENABLE_DEMO=true next dev --webpack --port 4311",
     "dev:turbo": "next dev --turbopack --port 4310",
     "build": "next build",
     "start": "next start --port 4310",

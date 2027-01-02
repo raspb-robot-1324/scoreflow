@@ -74,6 +74,12 @@ describe("hardening migration", () => {
         await expect(db.query(`delete from ${table}`)).rejects.toThrow(
           /permission denied/,
         );
+        // Nobody can make themselves an organizer around the app.
+        if (table === "profiles") {
+          await expect(db.query("update profiles set role = 'admin'")).rejects.toThrow(
+            /permission denied/,
+          );
+        }
         await db.exec("reset role");
       }
     }

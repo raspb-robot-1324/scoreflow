@@ -74,6 +74,8 @@ themselves.
   time; judges keep what they have already scored.
 - Themes: write, release, pause, and give a team a new draw.
 - Roles, teams, new passwords, new codes.
+- One of them is the main admin: only they can create organizer accounts, see the
+  organizer code, and change, reset or remove another organizer.
 - Remove someone from the website: their account, vote and scores go; their project
   stays.
 - Rubric and weights.

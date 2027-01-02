@@ -32,7 +32,8 @@ are editing the live event.**
 
 See [.env.example](./.env.example). In production, `NEXT_PUBLIC_SUPABASE_URL` and
 `SUPABASE_SERVICE_ROLE_KEY` are required: without them the app stops with an
-error rather than saving votes somewhere they'd be lost.
+error rather than saving votes somewhere they'd be lost. Set `ORGANIZER_EMAIL` to the
+main admin's email: without it, nobody can manage organizers in the app.
 
 ## Put a new version online
 
@@ -64,7 +65,9 @@ Everything is in the control panel (`/admin`).
 10. **Now**: move to judging to end the vote, and close the event when judges
     are done. Results are only ever visible to judges and organizers.
 
-Someone used the wrong code, or forgot their password? **People** fixes both.
+Someone used the wrong code, or forgot their password? **People** fixes both. It is
+also where the main admin (`ORGANIZER_EMAIL`) creates accounts for the other
+organizers, so the organizer code can stay private.
 
 ## Where things are
 

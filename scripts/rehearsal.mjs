@@ -6,7 +6,7 @@
  *   npm run build && npm run rehearsal
  */
 import { spawn } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -77,7 +77,7 @@ class Person {
     const result = await this.do("GET", url);
     // A raw key on screen means a missing translation.
     const visible = result.text.replace(/<(script|style)[\s\S]*?<\/\1>/g, "").replace(/<[^>]*>/g, "\n");
-    const leaked = visible.match(/^(nav|phase|error|field|vote|judge|prize|codes|results|team|teams|draw|themes|release|start|role|admin|common|warn|check)\.[\w.]+$/m);
+    const leaked = visible.match(/^(nav|phase|error|field|vote|judge|prize|codes|results|team|teams|draw|path|jury|themes|release|start|role|admin|common|warn|check)\.[\w.]+$/m);
     check(`${this.name} ${url} shows an untranslated text`, !leaked, leaked?.[0]);
     return { ...result, visible };
   }
@@ -149,29 +149,51 @@ async function rehearse() {
     }),
   );
 
-  step("Themes stay secret, then every team draws at once");
-  const themes = ["A", "B", "C", "D"].map((id) => ({ id: "", nameFr: `Secret-${id}`, nameEn: `Secret-${id}`, textFr: "", textEn: "" }));
-  await admin({ action: "setThemes", themes });
+  step("Themes stay secret, then every team chooses or draws at once");
+  const entry = (kind, name) => ({ id: "", kind, nameFr: `Secret-${name}`, nameEn: `Secret-${name}`, textFr: "", textEn: "" });
+  const themeList = [entry("theme", "X"), entry("theme", "Y"), ...["A", "B", "C", "D"].map((name) => entry("constraint", name))];
+  await admin({ action: "setThemes", before: [], themes: themeList });
   const locked = await Promise.all([presenters[0].page("/submit"), presenters[0].do("GET", "/api/draw"), anyone.do("GET", "/api/pulse")]);
   check("nobody can read the themes before they're released", !locked.some((r) => r.text.includes("Secret-")));
-  check("the button shows, locked", locked[0].visible.includes("Not yet"));
+  check("teams know something is coming", locked[0].visible.includes("out yet"));
   await presenters[0].refused("DRAW_CLOSED", "POST", "/api/draw", { again: false });
   await admin({ action: "releaseThemes", released: true });
-  check("the pulse unlocks the button", (await anyone.do("GET", "/api/pulse")).json.events.find((e) => e.id === eventId).themes === "open");
-  check("releasing doesn't show the themes", !(await presenters[0].page("/submit")).text.includes("Secret-"));
+  check("the pulse unlocks the choice", (await anyone.do("GET", "/api/pulse")).json.events.find((e) => e.id === eventId).themes === "open");
+  const choices = (await presenters[0].page("/submit")).text;
+  check("teams see the themes, not the constraints", choices.includes("Secret-X") && choices.includes("Secret-Y") && !/Secret-[ABCD]/.test(choices));
   await late.refused("NOT_ON_TEAM", "POST", "/api/draw", { again: false });
   await voters[0].refused("PRESENTERS_ONLY", "POST", "/api/draw", { again: false });
-  // All 160 presenters press together: 40 draws, not 160.
-  const pressed = await Promise.all(presenters.map((p) => p.do("POST", "/api/draw", { again: false })));
+  const offered = (await presenters[0].do("GET", "/api/draw")).json.options.themes;
+  // All 160 presenters press together. The last 4 teams take a theme: 36 draws, not 144.
+  const DRAWING = TEAMS - 4;
+  const pressed = await Promise.all(
+    presenters.map((p, i) => p.do("POST", "/api/draw", i < DRAWING * 4 ? { again: false } : { themeId: offered[Math.floor(i / 4) % 2].id })),
+  );
   const themeOf = (results, t) => new Set(results.slice(t * 4, t * 4 + 4).map((r) => r.json.draw.theme.nameEn));
-  check("teammates all get the same theme", range(TEAMS).every((t) => themeOf(pressed, t).size === 1));
-  const counts = themes.map(({ nameEn }) => range(TEAMS).filter((t) => themeOf(pressed, t).has(nameEn)).length);
-  check("themes are spread evenly", counts.every((n) => n === TEAMS / themes.length), counts.join(" "));
+  check("teammates all get the same one", range(TEAMS).every((t) => themeOf(pressed, t).size === 1));
+  const counts = ["A", "B", "C", "D"].map((name) => range(DRAWING).filter((t) => themeOf(pressed, t).has(`Secret-${name}`)).length);
+  check("constraints are spread evenly", counts.every((n) => n === DRAWING / 4), counts.join(" "));
   const second = await Promise.all(range(4).map((s) => presenters[s].do("POST", "/api/draw", { again: true })));
-  check("one second draw per team, never the same theme", themeOf(second, 0).size === 1 && ![...themeOf(second, 0)].some((name) => themeOf(pressed, 0).has(name)) && second.every((r) => r.json.draw.final));
+  check("one second draw per team, never the same constraint", themeOf(second, 0).size === 1 && ![...themeOf(second, 0)].some((name) => themeOf(pressed, 0).has(name)) && second.every((r) => r.json.draw.final));
   const theme0 = [...themeOf(second, 0)][0];
   check("a third changes nothing", (await presenters[2].do("POST", "/api/draw", { again: true })).json.draw.theme.nameEn === theme0);
+  const away = (await presenters[1].do("POST", "/api/draw", { themeId: offered[0].id })).json;
+  check("a team can leave its constraint for a theme", away.draw.theme.nameEn === offered[0].nameEn && away.kept.nameEn === theme0);
+  check("and finds the same one when it comes back", (await presenters[2].do("POST", "/api/draw", { again: false })).json.draw.theme.nameEn === theme0);
   check("teammates see it", (await presenters[3].page("/submit")).visible.includes(theme0));
+
+  step("An organizer changes the list while teams have it");
+  const inForce = async () => JSON.parse(await readFile(path.join(folder, "store.json"), "utf8")).events.find((e) => e.id === eventId).themes;
+  const before = await inForce();
+  const reworded = before.filter((theme) => theme.nameEn !== "Secret-X").map((theme) => (theme.nameEn === "Secret-Y" ? { ...theme, nameFr: "Secret-Z", nameEn: "Secret-Z" } : theme));
+  await admin({ action: "setThemes", before, themes: [...reworded, entry("theme", "W")] });
+  await alex.refused("THEMES_CHANGED", "POST", "/api/admin", { eventId, action: "setThemes", before, themes: before });
+  const teamsNow = await Promise.all(range(4).map((k) => presenters[(DRAWING + k) * 4].do("GET", "/api/draw")));
+  check("new wording reaches teams, and a removed theme is taken back", teamsNow.every(({ json }, k) => (k % 2 === DRAWING % 2 ? json.removed && !json.draw : json.draw.theme.nameEn === "Secret-Z")));
+  check("they're told why", (await presenters[(DRAWING + (DRAWING % 2)) * 4].page("/submit")).visible.includes("took what you had off the list"));
+  const replacement = teamsNow[0].json.options.themes.find((theme) => theme.nameEn === "Secret-W");
+  await Promise.all(teamsNow.map(({ json }, k) => json.removed && presenters[(DRAWING + k) * 4].do("POST", "/api/draw", { themeId: replacement.id })));
+  const finalOf = async (t) => (await presenters[t * 4].do("GET", "/api/draw")).json.draw;
   await alex.page("/admin?tab=teams");
 
   step("Submissions open and every team creates its project");
@@ -269,7 +291,8 @@ async function rehearse() {
   {
     const stop = routes[0].find((id) => id === projects[0]) ?? routes[0][0];
     const { visible } = await judges[0].page(`/judge/${stop}`);
-    check("judges see the theme to judge against", visible.includes("Theme they drew") && visible.includes([...themeOf(stop === projects[0] ? second : pressed, stop === projects[0] ? 0 : projects.indexOf(stop))][0]));
+    const { theme, drawn } = await finalOf(projects.indexOf(stop));
+    check("judges see what to judge against", visible.includes(drawn ? "Path: mystery constraint" : "Path: a theme") && visible.includes(theme.nameEn));
     check("the public doesn't", !(await anyone.page(`/projects/${stop}`)).text.includes("Secret-"));
   }
   await Promise.all([

@@ -64,6 +64,8 @@ function createFetch(db: PGlite, files: Set<string>): typeof fetch {
         tail += ` ${key} ${Number(raw)}`;
       } else if (raw.startsWith("eq.")) {
         where.push(`t.${ident(key)} = ${bind(raw.slice(3))}`);
+      } else if (raw.startsWith("neq.")) {
+        where.push(`t.${ident(key)} <> ${bind(raw.slice(4))}`);
       } else if (raw === "is.null") {
         where.push(`t.${ident(key)} is null`);
       } else if (raw.startsWith("in.(")) {

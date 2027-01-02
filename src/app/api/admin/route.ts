@@ -44,7 +44,7 @@ export const POST = route(async (request) => {
     case "setRubric":
       return organizer.setRubric(eventId, body.rubric, body);
     case "setThemes":
-      return organizer.setThemes(eventId, body.themes);
+      return organizer.setThemes(eventId, body.before, body.themes);
     case "releaseThemes":
       return organizer.releaseThemes(eventId, body.released);
     case "clearDraw":

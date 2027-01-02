@@ -205,6 +205,7 @@ const toPrizePick = (row: Row): PrizePick => ({
 
 const toDraw = (row: Row): TeamDraw => ({
   teamId: text(row.project_id),
+  choiceId: text(row.choice_id),
   themeId: text(row.theme_id),
   previousId: optional(row.previous_id),
   draws: Number(row.draws),
@@ -343,6 +344,15 @@ export function createSupabaseStore(
       if (error && !noTable(error)) throw toAppError(error, "removeVerdicts");
     }
   }
+
+  /** The team's row, unless it has one. */
+  const startDraw = (row: Row) =>
+    run(
+      "startDraw",
+      sb.from("team_draws").upsert(row, { onConflict: "project_id", ignoreDuplicates: true }),
+    );
+  const changeDraw = (teamId: string, row: Row) =>
+    sb.from("team_draws").update(row).eq("project_id", teamId);
 
   async function deleteTeam(id: string) {
     await run("deleteTeam", sb.from("profiles").update({ project_id: null }).eq("project_id", id));
@@ -571,27 +581,39 @@ export function createSupabaseStore(
       if (error) throw toAppError(error, "getDraw");
       return data ? toDraw(data) : null;
     },
-    // The database picks the theme in bhx_draw(), one team at a time: pressing
+    // The rules are in bhx_draw(), which handles one team at a time: pressing
     // twice, or two teammates pressing together, can't give a second draw.
-    drawTheme: (eventId, teamId, userId) =>
-      run(
-        "drawTheme",
-        sb
-          .from("team_draws")
-          .upsert(
-            { event_id: eventId, project_id: teamId, drawn_by: userId },
-            { onConflict: "project_id", ignoreDuplicates: true },
-          ),
-      ),
+    async chooseTheme(eventId, teamId, userId, themeId) {
+      const choice = { choice_id: themeId, drawn_by: userId };
+      await startDraw({ event_id: eventId, project_id: teamId, draws: 0, ...choice });
+      await run("chooseTheme", changeDraw(teamId, choice));
+    },
+    async drawTheme(eventId, teamId, userId) {
+      await startDraw({ event_id: eventId, project_id: teamId, draws: 1, drawn_by: userId });
+      await run("drawTheme", changeDraw(teamId, { draws: 1, drawn_by: userId, drawn_at: now() }).eq("draws", 0));
+      // They had drawn before, and come back from a theme.
+      await run("drawTheme", changeDraw(teamId, { choice_id: "", drawn_by: userId }).neq("choice_id", ""));
+    },
     redrawTheme: (teamId, userId) =>
       run(
         "redrawTheme",
         sb
           .from("team_draws")
-          .update({ draws: 2, drawn_by: userId, drawn_at: now() })
+          .update({ draws: 2, choice_id: "", drawn_by: userId, drawn_at: now() })
           .eq("project_id", teamId)
           .eq("draws", 1),
       ),
+    async resetDraws(eventId, themeIds) {
+      if (themeIds.length === 0) return;
+      await run(
+        "resetDraws",
+        sb
+          .from("team_draws")
+          .update({ theme_id: "", previous_id: null, draws: 0, carried: false })
+          .eq("event_id", eventId)
+          .in("theme_id", themeIds),
+      );
+    },
     clearDraw: (teamId) =>
       run("clearDraw", sb.from("team_draws").delete().eq("project_id", teamId)),
 

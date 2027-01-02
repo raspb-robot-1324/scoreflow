@@ -58,9 +58,9 @@ describe.each([
   it("says what is missing when an organizer uses the new parts", async () => {
     const event = eventFixture();
     await store.insertEvent(event);
-    const theme = (name: string) => ({ id: "", nameFr: name, nameEn: name, textFr: "", textEn: "" });
+    const theme = (name: string) => ({ id: "", kind: "constraint" as const, nameFr: name, nameEn: name, textFr: "", textEn: "" });
     await expect(organizer.setPhase(event.id, "teams")).rejects.toThrow("TEAMS_NEED_MIGRATION");
-    await expect(organizer.setThemes(event.id, [theme("a"), theme("b")])).rejects.toThrow(
+    await expect(organizer.setThemes(event.id, [], [theme("a"), theme("b")])).rejects.toThrow(
       "TEAMS_NEED_MIGRATION",
     );
     expect((await store.getEvent(event.id))?.phase).toBe("submission");

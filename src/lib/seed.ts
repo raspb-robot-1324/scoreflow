@@ -14,7 +14,7 @@ import type {
 
 /** The local store's file. Bump `version` to make old files start over. */
 export interface LocalData {
-  version: 4;
+  version: 5;
   events: EventConfig[];
   users: User[];
   projects: Project[];
@@ -216,14 +216,17 @@ const TEAMS: SeedTeam[] = [
   },
 ];
 
-/** Only to try the draw. Organizers write the event's themes in the control panel. */
+/** Only to try them. Organizers write the event's own in the control panel. */
 const EXAMPLE_THEMES: Theme[] = [
-  ["Deux couleurs, pas une de plus", "Two colours, not one more", "Le noir et le blanc comptent.", "Black and white count."],
-  ["Sans un seul mot à l'écran", "Not a single word on screen", "Pictogrammes, formes et sons seulement.", "Icons, shapes and sounds only."],
-  ["Tout se passe au clavier", "Keyboard only", "", ""],
-  ["Comme en 1995", "Like it's 1995", "Le style, pas la vitesse.", "The style, not the speed."],
-].map(([nameFr, nameEn, textFr, textEn], index) => ({
+  ["theme", "Le trajet du matin", "The morning commute", "Tout ce qui se passe entre le lit et le premier cours.", "Everything between bed and first period."],
+  ["theme", "La boîte à lunch", "The lunch box", "", ""],
+  ["constraint", "Deux couleurs, pas une de plus", "Two colours, not one more", "Le noir et le blanc comptent.", "Black and white count."],
+  ["constraint", "Sans un seul mot à l'écran", "Not a single word on screen", "Pictogrammes, formes et sons seulement.", "Icons, shapes and sounds only."],
+  ["constraint", "Tout se passe au clavier", "Keyboard only", "", ""],
+  ["constraint", "Comme en 1995", "Like it's 1995", "Le style, pas la vitesse.", "The style, not the speed."],
+].map(([kind, nameFr, nameEn, textFr, textEn], index) => ({
   id: `example-${index + 1}`,
+  kind: kind as Theme["kind"],
   nameFr,
   nameEn,
   textFr,
@@ -337,7 +340,7 @@ export function createSeedData(): LocalData {
   });
 
   return {
-    version: 4,
+    version: 5,
     events: [event],
     users,
     projects,

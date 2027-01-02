@@ -90,12 +90,19 @@ export interface Store {
 
   getDraw(teamId: string): Promise<TeamDraw | null>;
   /**
-   * The team's first draw. The store picks, not the caller. Does nothing if they
-   * have drawn. Throws DRAW_CLOSED or NOT_ON_TEAM.
+   * Puts the team on a theme. Its draw, if any, is kept. Throws DRAW_CLOSED,
+   * NOT_ON_TEAM or THEME_GONE.
+   */
+  chooseTheme(eventId: string, teamId: string, userId: string, themeId: string): Promise<void>;
+  /**
+   * Puts the team on the constraint path. Draws if it never has: the store picks,
+   * not the caller. Throws DRAW_CLOSED or NOT_ON_TEAM.
    */
   drawTheme(eventId: string, teamId: string, userId: string): Promise<void>;
-  /** Their second and last. Does nothing if it's used up. */
+  /** The second and last draw. Does nothing without a first, or after a second. */
   redrawTheme(teamId: string, userId: string): Promise<void>;
+  /** Forgets draws that gave these constraints: those teams can draw afresh. */
+  resetDraws(eventId: string, themeIds: string[]): Promise<void>;
   /** Lets the team draw as if it never had. */
   clearDraw(teamId: string): Promise<void>;
 

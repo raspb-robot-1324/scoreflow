@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { ThemeNote } from "@/components/draw/theme-note";
+import { PathNote } from "@/components/draw/theme-note";
 import { ScoreSheet } from "@/components/judging/score-sheet";
 import { StaffPanel } from "@/components/projects/staff-panel";
 import { Page } from "@/components/shell/page";
 import { PixelIcon } from "@/components/ui/pixel-icon";
 import { Window } from "@/components/ui/window";
-import { getLocale, getTranslator } from "@/lib/i18n/server";
+import { getTranslator } from "@/lib/i18n/server";
 import { loadRoute, nextStop } from "@/lib/judge-route";
 import { canScore } from "@/lib/phase-access";
 import { loadDraw } from "@/lib/services/draw";
@@ -71,7 +71,7 @@ export default async function ScorePage({ params }: { params: Promise<{ id: stri
               ))}
             </div>
           </div>
-          {draw && <ThemeNote draw={draw} label={t("draw.theirs")} locale={await getLocale()} className="mb-7" />}
+          {draw !== undefined && <PathNote draw={draw} className="mb-7" />}
           <ScoreSheet
             key={id}
             judgeId={user.id}

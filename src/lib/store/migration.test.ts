@@ -264,6 +264,18 @@ describe("teams and themes migration", () => {
     }
   });
 
+  it("lets the server choose and draw", async () => {
+    await db.exec(`update events set themes_released = true, themes =
+      '[{"id":"t","kind":"theme"},{"id":"a","kind":"constraint"},{"id":"b","kind":"constraint"}]'`);
+    await db.exec("set role service_role");
+    await db.exec(`insert into team_draws (event_id, project_id, drawn_by, choice_id, draws) values ('e', 'old', '${uuid(3)}', 't', 0)`);
+    await db.exec("update team_draws set draws = 1 where project_id = 'old'");
+    await db.exec("update team_draws set draws = 2 where project_id = 'old'");
+    await db.exec("reset role");
+    expect(await rows("select draws, carried from team_draws")).toEqual([{ draws: 2, carried: false }]);
+    expect(await rows("select count(*)::int n from draw_people")).toEqual([{ n: 1 }]);
+  });
+
   it("can be rolled back and reapplied", async () => {
     await db.exec(`insert into projects (id, event_id, name, join_code, started) values ('bare', 'e', '', 'T8', false);
       update events set phase = 'teams'`);

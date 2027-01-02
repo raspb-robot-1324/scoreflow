@@ -80,7 +80,8 @@ export const imageActionSchema = z.object({
 });
 
 export const ballotSchema = z.object({ projectIds: z.array(id).max(50) });
-export const drawSchema = z.object({ again: z.boolean() });
+/** Takes a theme, or draws a constraint. */
+export const drawSchema = z.union([z.object({ themeId: id }), z.object({ again: z.boolean() })]);
 export const prizeSchema = z.object({ projectId: id });
 export const scoreSchema = z.object({
   projectId: id,
@@ -102,6 +103,7 @@ const criterion = z.object({
 
 const theme = z.object({
   id: z.string().max(60),
+  kind: z.enum(["theme", "constraint"]),
   nameFr: required(60),
   nameEn: required(60),
   textFr: line(200),
@@ -128,7 +130,7 @@ export const adminSchema = z.discriminatedUnion("action", [
     rubric: z.array(criterion).min(1).max(20),
     evenWithScores: z.boolean().optional(),
   }),
-  z.object({ action: z.literal("setThemes"), themes: z.array(theme).max(20) }),
+  z.object({ action: z.literal("setThemes"), before: z.array(theme).max(40), themes: z.array(theme).max(40) }),
   z.object({ action: z.literal("releaseThemes"), released: z.boolean() }),
   z.object({ action: z.literal("clearDraw"), teamId: id }),
   z.object({ action: z.literal("deleteTeam"), teamId: id }),

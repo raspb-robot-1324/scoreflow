@@ -1,6 +1,6 @@
 # BrébeufHx 10.0: projects, voting and judging
 
-Teams form and draw their theme here, then write their project page. The public votes for its favourites, and
+Teams form and pick their theme here, then write their project page. The public votes for its favourites, and
 judges score at the tables. Everything is in English and French.
 
 Next.js 16, Supabase (accounts, database, photos), Vercel.
@@ -40,7 +40,7 @@ main admin's email: without it, nobody can manage organizers in the app.
 1. Run any new file from `supabase/migrations/` (see
    [supabase/README.md](./supabase/README.md)).
 2. Then deploy the app. Until the migration has run, the app works without the
-   Teams phase and the theme draw.
+   Teams phase and the themes.
 
 ## Running the event
 
@@ -48,13 +48,15 @@ Everything is in the control panel (`/admin`).
 
 1. **Codes**: share one per group. Presenters, public, judges, the
    entrepreneurship team and organizers each have their own, and the code decides what someone can do.
-2. **Teams**: type the themes, in French and English. Nobody else can see them yet.
+2. **Teams**: type the themes and the mystery constraints, in French and English.
+   Teams can't see them yet. You can add, change and remove them at any time, even
+   during the event: if you remove something teams have, they pick again.
 3. **Now**: open the Teams phase. Everyone makes a team or joins one, solo included.
-4. **Teams**: press "Release the themes" when you announce them. The draw unlocks on
-   every team's page within about ten seconds. Each team draws one, and can draw
-   again once. "Give a new draw" is there for exceptions.
+4. **Teams**: press "Release the themes" when you announce them. The choice opens on
+   every team's page within about ten seconds. Each team takes a theme, or draws a
+   mystery constraint. "Let them pick again" is there for exceptions.
 5. **Now**: open submissions when hacking starts, so teams can create their project.
-   Late teams can still form and draw. The timer is only shown to
+   Late teams can still form, choose and draw. The timer is only shown to
    people; nothing closes until an organizer moves to the next phase.
 6. **Projects**: number the tables, then print the signs.
 7. **Judges**: share out the projects.

@@ -1,6 +1,6 @@
 import { missingItems } from "./completeness";
 import { countedBallots, countedScores, prizeWinner } from "./scoring";
-import { themesStatus } from "./themes";
+import { drawView, themesStatus } from "./themes";
 import type { EventPhase, EventSnapshot } from "./types";
 
 export interface Tally {
@@ -29,7 +29,7 @@ export function tally(snapshot: EventSnapshot): Tally {
   const mine = users.filter((u) => u.eventId === event.id);
   const presenters = mine.filter((u) => u.role === "participant");
   const active = teams.filter((team) => presenters.some((u) => u.projectId === team.id));
-  const drawn = new Set(draws.map((draw) => draw.teamId));
+  const drawn = new Set(draws.filter((draw) => drawView(event, draw)).map((draw) => draw.teamId));
   const running = projects.filter((p) => !p.vetoed);
   const ids = new Set(running.map((p) => p.id));
   const scores = new Set(countedScores(snapshot).map((s) => `${s.judgeId}/${s.projectId}`));

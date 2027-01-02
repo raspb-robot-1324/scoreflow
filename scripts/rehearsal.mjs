@@ -329,7 +329,18 @@ async function rehearse() {
   const colleague = new Person("New organizer");
   const { role: newRole } = (await colleague.do("POST", "/api/auth/login", { email: login.email, password: login.password })).json;
   check("the new account is an organizer", newRole === "admin", newRole);
-  await colleague.page("/admin?tab=people");
+  const team = (await colleague.page("/admin?tab=people")).text;
+  const bossId = idOf("rehearsal@example.com", team);
+  const ownId = idOf("new-organizer@example.com", team);
+  const another = { ...newcomer, email: "another@example.com" };
+  await colleague.refused("MAIN_ADMIN_ONLY", "POST", "/api/admin", another);
+  await colleague.refused("MAIN_ADMIN_ONLY", "POST", "/api/admin", { action: "setRole", userId: lateId, role: "admin" });
+  await colleague.refused("MAIN_ADMIN_ONLY", "POST", "/api/admin", { action: "setRole", userId: bossId, role: "voter" });
+  await colleague.refused("MAIN_ADMIN_ONLY", "POST", "/api/admin", { action: "resetPassword", userId: bossId });
+  await colleague.refused("MAIN_ADMIN_ONLY", "POST", "/api/admin", { action: "removePerson", userId: bossId });
+  await colleague.do("POST", "/api/admin", { action: "resetPassword", userId: ownId });
+  const theirCodes = (await colleague.page("/admin?tab=codes")).text;
+  check("other organizers see the group codes, not the organizer one", theirCodes.includes(codes.judge) && !theirCodes.includes(codes.admin));
 
   step("People get removed from the website");
   const removed = ["voter", "judge", "admin"];

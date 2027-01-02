@@ -32,7 +32,16 @@ type Filter = (typeof FILTERS)[number];
 /** Enough to browse; past this, searching is quicker. */
 const SHOWN = 60;
 
-export function PeoplePanel({ people, me }: { people: AdminPerson[]; me: string }) {
+export function PeoplePanel({
+  people,
+  me,
+  mainAdmin,
+}: {
+  people: AdminPerson[];
+  me: string;
+  /** Manages the other organizers. The server checks it too. */
+  mainAdmin: boolean;
+}) {
   const { t } = useI18n();
   const [query, setQuery] = useState("");
   const [role, setRole] = useState<Filter>("all");
@@ -47,7 +56,7 @@ export function PeoplePanel({ people, me }: { people: AdminPerson[]; me: string 
 
   return (
     <Window title={t("admin.people")}>
-      <AddOrganizer />
+      {mainAdmin && <AddOrganizer />}
       <input
         type="search"
         className="field"
@@ -79,7 +88,7 @@ export function PeoplePanel({ people, me }: { people: AdminPerson[]; me: string 
       ) : (
         <ul className="sheet rows">
           {found.slice(0, SHOWN).map((person) => (
-            <PersonRow key={person.id} person={person} isMe={person.id === me} />
+            <PersonRow key={person.id} person={person} isMe={person.id === me} mainAdmin={mainAdmin} />
           ))}
         </ul>
       )}
@@ -90,12 +99,23 @@ export function PeoplePanel({ people, me }: { people: AdminPerson[]; me: string 
   );
 }
 
-function PersonRow({ person, isMe }: { person: AdminPerson; isMe: boolean }) {
+function PersonRow({
+  person,
+  isMe,
+  mainAdmin,
+}: {
+  person: AdminPerson;
+  isMe: boolean;
+  mainAdmin: boolean;
+}) {
   const { t } = useI18n();
   const { act, run, pending } = useAdmin();
   const [next, setNext] = useState<Role>("unassigned");
   const [password, setPassword] = useState<string>();
-  const options: Role[] = (["unassigned", ...ROLES] satisfies Role[]).filter((r) => r !== person.role);
+  const options: Role[] = (["unassigned", ...ROLES] satisfies Role[]).filter(
+    (r) => r !== person.role && (r !== "admin" || mainAdmin),
+  );
+  const locked = person.role === "admin" && !isMe && !mainAdmin;
 
   return (
     <Row
@@ -121,7 +141,7 @@ function PersonRow({ person, isMe }: { person: AdminPerson; isMe: boolean }) {
         </div>
       )}
       <div className="flex flex-wrap gap-2">
-        {!isMe && (
+        {!isMe && !locked && (
           <Confirm
             trigger={
               <button type="button" className="btn btn-alt btn-sm">
@@ -146,26 +166,30 @@ function PersonRow({ person, isMe }: { person: AdminPerson; isMe: boolean }) {
             <p className="leading-snug">{t(next === "unassigned" ? "people.releaseText" : "people.roleText")}</p>
           </Confirm>
         )}
-        <Confirm
-          trigger={
-            <button type="button" className="btn btn-alt btn-sm">
-              {t("people.reset")}
-            </button>
-          }
-          title={t("people.reset")}
-          action={t("people.resetSubmit")}
-          onConfirm={() =>
-            run(async () => {
-              const result = await api<{ password: string }>("POST", "/api/admin", {
-                action: "resetPassword",
-                userId: person.id,
-              });
-              setPassword(result.password);
-            })
-          }
-        >
-          <p>{t("people.resetText", { name: person.name })}</p>
-        </Confirm>
+        {locked ? (
+          <p className="leading-snug">{t("organizer.locked")}</p>
+        ) : (
+          <Confirm
+            trigger={
+              <button type="button" className="btn btn-alt btn-sm">
+                {t("people.reset")}
+              </button>
+            }
+            title={t("people.reset")}
+            action={t("people.resetSubmit")}
+            onConfirm={() =>
+              run(async () => {
+                const result = await api<{ password: string }>("POST", "/api/admin", {
+                  action: "resetPassword",
+                  userId: person.id,
+                });
+                setPassword(result.password);
+              })
+            }
+          >
+            <p>{t("people.resetText", { name: person.name })}</p>
+          </Confirm>
+        )}
         {person.project && (
           <Confirm
             trigger={
@@ -180,7 +204,7 @@ function PersonRow({ person, isMe }: { person: AdminPerson; isMe: boolean }) {
             <p>{t("people.leaveText", { name: person.name, project: person.project })}</p>
           </Confirm>
         )}
-        {!isMe && (
+        {!isMe && !locked && (
           <Confirm
             trigger={
               <button type="button" className="btn btn-alt btn-sm text-stop">

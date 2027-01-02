@@ -6,6 +6,7 @@ import {
   makeTrackCode,
   slugify,
 } from "../codes";
+import { getMainAdminEmail } from "../env";
 import { AppError } from "../errors";
 import { defaultRubric } from "../scoring";
 import { getStore } from "../store";
@@ -268,6 +269,20 @@ async function requirePerson(eventId: string, userId: string): Promise<User> {
   return user;
 }
 
+/**
+ * One organizer manages the others. Named by a server setting, not by anything
+ * in the database, so no organizer can hand themselves the title. Without the
+ * setting, nobody has it.
+ */
+export function isMainAdmin(user: Pick<User, "role" | "email">): boolean {
+  const main = getMainAdminEmail();
+  return main !== null && user.role === "admin" && user.email.toLowerCase() === main;
+}
+
+function requireMainAdmin(user: User) {
+  if (!isMainAdmin(user)) throw new AppError("MAIN_ADMIN_ONLY");
+}
+
 /** "unassigned" lets someone who used the wrong code enter the right one. */
 export async function setRole(
   organizer: User,
@@ -277,7 +292,8 @@ export async function setRole(
 ) {
   // Locking yourself out of the control panel mid-event has no way back.
   if (userId === organizer.id) throw new AppError("OWN_ROLE");
-  await requirePerson(eventId, userId);
+  const person = await requirePerson(eventId, userId);
+  if (role === "admin" || person.role === "admin") requireMainAdmin(organizer);
   await (await getStore()).updateUser(userId, {
     role,
     eventId: role === "unassigned" ? null : eventId,
@@ -295,13 +311,16 @@ export async function removeFromTeam(eventId: string, userId: string) {
 /** Deletes the account. Their project stays, even with nobody left on it. */
 export async function removePerson(organizer: User, eventId: string, userId: string) {
   if (userId === organizer.id) throw new AppError("OWN_ACCOUNT");
-  await requirePerson(eventId, userId);
+  const person = await requirePerson(eventId, userId);
+  if (person.role === "admin") requireMainAdmin(organizer);
   await (await getStore()).deleteAccount(userId);
 }
 
 /** For people who forgot theirs: shown once to the organizer, never stored. */
-export async function resetPassword(eventId: string, userId: string) {
-  await requirePerson(eventId, userId);
+export async function resetPassword(organizer: User, eventId: string, userId: string) {
+  const person = await requirePerson(eventId, userId);
+  // A new password is a way into the account. Your own is yours to change.
+  if (person.role === "admin" && userId !== organizer.id) requireMainAdmin(organizer);
   const password = makeTemporaryPassword();
   await (await getStore()).setPassword(userId, password);
   return { password };
@@ -313,9 +332,11 @@ export async function resetPassword(eventId: string, userId: string) {
  * The password is shown once to the organizer who made it, never stored.
  */
 export async function createOrganizer(
+  organizer: User,
   eventId: string,
   input: { name: string; email: string },
 ) {
+  requireMainAdmin(organizer);
   await requireEvent(eventId);
   const password = makeTemporaryPassword();
   const { name, email } = await (await getStore()).createAccount({

@@ -17,6 +17,7 @@ import { tally } from "@/lib/preflight";
 import { countedScores } from "@/lib/scoring";
 import { getStore } from "@/lib/store";
 import type { EventSnapshot } from "@/lib/types";
+import { isMainAdmin } from "@/lib/services/organizer";
 import { requireViewer } from "@/lib/viewer";
 import { moderation, projectSummary } from "@/lib/views";
 
@@ -60,7 +61,7 @@ export default async function AdminPage({
           ))}
         </nav>
       )}
-      <Panel tab={tab} snapshot={snapshot} userId={user.id} />
+      <Panel tab={tab} snapshot={snapshot} userId={user.id} mainAdmin={isMainAdmin(user)} />
     </Page>
   );
 }
@@ -69,10 +70,12 @@ async function Panel({
   tab,
   snapshot,
   userId,
+  mainAdmin,
 }: {
   tab: Tab;
   snapshot: EventSnapshot | null;
   userId: string;
+  mainAdmin: boolean;
 }) {
   if (!snapshot || tab === "event") {
     const events = (await (await getStore()).listEvents()).map(publicEvent);
@@ -142,6 +145,7 @@ async function Panel({
       return (
         <PeoplePanel
           me={userId}
+          mainAdmin={mainAdmin}
           people={byName.map(({ id, name, email, role, projectId }) => ({
             id,
             name,
@@ -169,7 +173,7 @@ async function Panel({
       return (
         <CodesPanel
           codes={codes
-            .filter(([, code]) => code)
+            .filter(([role, code]) => code && (role !== "admin" || mainAdmin))
             .map(([role, code]): CodeCard => {
               const link = `${origin}/join?code=${encodeURIComponent(code)}`;
               return {

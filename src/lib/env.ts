@@ -49,7 +49,8 @@ export function isDemoEnabled(): boolean {
   );
 }
 
-/** Email that becomes an organizer when it signs up. */
-export function getOrganizerBootstrapEmail(): string | null {
+/** The main admin's email: an organizer as soon as it signs up, and the only one
+ *  who manages the other organizers. */
+export function getMainAdminEmail(): string | null {
   return process.env.ORGANIZER_EMAIL?.trim().toLowerCase() || null;
 }

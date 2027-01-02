@@ -1,5 +1,6 @@
 import {
   afterAll,
+  afterEach,
   beforeAll,
   beforeEach,
   describe,
@@ -57,6 +58,12 @@ export function describeRules(index: number) {
       await store.insertEvent(event);
     });
 
+    afterEach(() => vi.unstubAllEnvs());
+    const mainAdmin = async () => {
+      const user = await person(store, "admin", event.id);
+      vi.stubEnv("ORGANIZER_EMAIL", user.email);
+      return user;
+    };
     const phase = (next: EventPhase) => organizer.setPhase(event.id, next);
     const fresh = async (user: User) => (await store.getUser(user.id))!;
     const projects = (count: number, overrides: Partial<Project> = {}) =>
@@ -139,7 +146,7 @@ export function describeRules(index: number) {
       });
 
       it("removes anyone but yourself, with everything that was theirs", async () => {
-        const boss = await person(store, "admin", event.id);
+        const boss = await mainAdmin();
         const leaver = await person(store, "participant", event.id);
         const project = await createTeam(leaver, "Kept");
         const mate = await person(store, "participant", event.id);
@@ -180,11 +187,58 @@ export function describeRules(index: number) {
         expect(again).toMatchObject({ role: "unassigned" });
       });
 
+      it("creates organizers, and never takes over an account that exists", async () => {
+        const boss = await mainAdmin();
+        const email = `org-${event.id}@example.com`;
+        const made = await organizer.createOrganizer(boss, event.id, { name: "New", email });
+        const id = await store.verifyPassword(email, made.password);
+        expect(await store.getUser(id)).toMatchObject({ name: "New", role: "admin", eventId: event.id });
+
+        const voter = await person(store, "voter", event.id);
+        const attempt = organizer.createOrganizer(boss, event.id, { name: "Me", email: voter.email });
+        expect(await errorCode(attempt)).toBe("EMAIL_TAKEN");
+        expect(await fresh(voter)).toEqual(voter);
+        expect(await store.verifyPassword(voter.email, "correct horse")).toBe(voter.id);
+      });
+
+      it("lets only the main admin manage organizers", async () => {
+        const boss = await mainAdmin();
+        const second = await person(store, "admin", event.id);
+        const third = await person(store, "admin", event.id);
+        const voter = await person(store, "voter", event.id);
+        const attempts = (by: User) => [
+          () => organizer.createOrganizer(by, event.id, { name: "X", email: `x-${event.id}@example.com` }),
+          () => organizer.setRole(by, event.id, voter.id, "admin"),
+          () => organizer.setRole(by, event.id, third.id, "voter"),
+          () => organizer.resetPassword(by, event.id, third.id),
+          () => organizer.removePerson(by, event.id, third.id),
+        ];
+        for (const attempt of [
+          ...attempts(second),
+          () => organizer.resetPassword(second, event.id, boss.id),
+          () => organizer.setRole(second, event.id, boss.id, "voter"),
+          () => organizer.removePerson(second, event.id, boss.id),
+        ]) {
+          expect(await errorCode(attempt())).toBe("MAIN_ADMIN_ONLY");
+        }
+        expect(await store.verifyPassword(boss.email, "correct horse")).toBe(boss.id);
+        // Everyone else is still any organizer's job, and so is their own password.
+        expect(await errorCode(organizer.setRole(second, event.id, voter.id, "judge"))).toBe("OK");
+        expect(await errorCode(organizer.resetPassword(second, event.id, voter.id))).toBe("OK");
+        expect(await errorCode(organizer.resetPassword(second, event.id, second.id))).toBe("OK");
+        // The email alone isn't enough, and without the setting nobody is the main admin.
+        expect(organizer.isMainAdmin({ ...boss, role: "voter" })).toBe(false);
+        vi.stubEnv("ORGANIZER_EMAIL", "");
+        expect(await errorCode(attempts(boss)[0]())).toBe("MAIN_ADMIN_ONLY");
+        vi.stubEnv("ORGANIZER_EMAIL", boss.email.toUpperCase());
+        for (const attempt of attempts(boss)) expect(await errorCode(attempt())).toBe("OK");
+      });
+
       it("hides accounts from other events, like the check-in desk's", async () => {
         const admin = await person(store, "admin", event.id);
         const outsider = await person(store, "unassigned");
         expect(
-          await errorCode(organizer.resetPassword(event.id, outsider.id)),
+          await errorCode(organizer.resetPassword(admin, event.id, outsider.id)),
         ).toBe("USER_NOT_FOUND");
         expect(
           await errorCode(

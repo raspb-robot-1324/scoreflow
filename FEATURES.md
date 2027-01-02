@@ -57,6 +57,8 @@ themselves.
 - Judges shared out evenly, or by hand. The number per project can change at any
   time; judges keep what they have already scored.
 - Roles, teams, new passwords, new codes.
+- One of them is the main admin: only they can create organizer accounts, see the
+  organizer code, and change, reset or remove another organizer.
 - Remove someone from the website: their account, vote and scores go; their project
   stays.
 - Rubric and weights.

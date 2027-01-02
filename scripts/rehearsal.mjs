@@ -314,6 +314,34 @@ async function rehearse() {
   const { password } = (await admin({ action: "resetPassword", userId: lateId })).json;
   await new Person("Latecomer, new password").do("POST", "/api/auth/login", { email: "latecomer@example.com", password });
 
+  step("An organizer creates another one, and nobody else can");
+  const newcomer = { action: "createOrganizer", name: "New Organizer", email: "new-organizer@example.com" };
+  const signedIn = [presenters[4], voters[0], judges[0], business[0]];
+  for (const person of signedIn) await person.refused("ORGANIZERS_ONLY", "POST", "/api/admin", newcomer);
+  await new Person("Stranger").refused("SIGN_IN_REQUIRED", "POST", "/api/admin", newcomer);
+  await alex.refused("INVALID_INPUT", "POST", "/api/admin", { ...newcomer, role: "voter" });
+  await new Person("Self-made").do("POST", "/api/auth/register", { name: "Self Made", email: "self-made@example.com", password: PASSWORD, role: "admin" });
+  const selfMade = new Person("Self-made");
+  await selfMade.do("POST", "/api/auth/login", { email: "self-made@example.com", password: PASSWORD });
+  await selfMade.refused("ORGANIZERS_ONLY", "POST", "/api/admin", newcomer);
+  const login = (await admin(newcomer)).json;
+  await alex.refused("EMAIL_TAKEN", "POST", "/api/admin", newcomer);
+  const colleague = new Person("New organizer");
+  const { role: newRole } = (await colleague.do("POST", "/api/auth/login", { email: login.email, password: login.password })).json;
+  check("the new account is an organizer", newRole === "admin", newRole);
+  const team = (await colleague.page("/admin?tab=people")).text;
+  const bossId = idOf("rehearsal@example.com", team);
+  const ownId = idOf("new-organizer@example.com", team);
+  const another = { ...newcomer, email: "another@example.com" };
+  await colleague.refused("MAIN_ADMIN_ONLY", "POST", "/api/admin", another);
+  await colleague.refused("MAIN_ADMIN_ONLY", "POST", "/api/admin", { action: "setRole", userId: lateId, role: "admin" });
+  await colleague.refused("MAIN_ADMIN_ONLY", "POST", "/api/admin", { action: "setRole", userId: bossId, role: "voter" });
+  await colleague.refused("MAIN_ADMIN_ONLY", "POST", "/api/admin", { action: "resetPassword", userId: bossId });
+  await colleague.refused("MAIN_ADMIN_ONLY", "POST", "/api/admin", { action: "removePerson", userId: bossId });
+  await colleague.do("POST", "/api/admin", { action: "resetPassword", userId: ownId });
+  const theirCodes = (await colleague.page("/admin?tab=codes")).text;
+  check("other organizers see the group codes, not the organizer one", theirCodes.includes(codes.judge) && !theirCodes.includes(codes.admin));
+
   step("People get removed from the website");
   const removed = ["voter", "judge", "admin"];
   const gone = await Promise.all(removed.map((role) => signUp(`Removed ${role}`, codes[role], 460)));

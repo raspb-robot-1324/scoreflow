@@ -127,9 +127,15 @@ export interface PrizePick {
   pickedAt: string;
 }
 
-/** What a team's project has to follow. Organizers write them. */
+/**
+ * What a team's project has to follow. Organizers write them, and can change
+ * them at any time.
+ * - theme: teams choose it
+ * - constraint: a surprise, only for teams that choose to draw one
+ */
 export interface Theme {
   id: string;
+  kind: "theme" | "constraint";
   nameFr: string;
   nameEn: string;
   /** One line of explanation. Optional. */
@@ -137,15 +143,16 @@ export interface Theme {
   textEn: string;
 }
 
-/** The theme a team drew. */
+/** The theme a team chose, or the constraint it drew. */
 export interface TeamDraw {
   teamId: string;
+  /** Empty when organizers removed what they had: they choose again. */
   themeId: string;
   /** What they had before drawing again. */
   previousId?: string;
-  /** 1, or 2 once they've drawn again. */
+  /** 0 for a theme they chose, 1 for a constraint, 2 once they've drawn again. */
   draws: number;
-  /** A teammate had already drawn with another team: they brought that theme along. */
+  /** A teammate had already drawn with another team: they brought that constraint along. */
   carried: boolean;
   /** Who pressed the button last. */
   drawnBy?: string;
@@ -153,9 +160,9 @@ export interface TeamDraw {
 }
 
 /**
- * - off: no themes, so nothing is shown
- * - soon: themes are ready, but not released
- * - open: teams can draw
+ * - off: nothing to choose, so nothing is shown
+ * - soon: ready, but not released
+ * - open: teams can choose and draw
  */
 export type ThemesStatus = "off" | "soon" | "open";
 
@@ -191,9 +198,9 @@ export interface EventConfig {
   /** What the last place on a ballot is worth. Each place above adds as much again. */
   peerVotePoints: number;
   rubric: RubricCriterion[];
-  /** Secret until a team draws one. */
+  /** Secret until released. Constraints stay secret until a team draws one. */
   themes: Theme[];
-  /** The organizers' button. Nobody can draw before it. */
+  /** The organizers' button. Nobody can choose or draw before it. */
   themesReleased: boolean;
   ownerId: string;
   createdAt: string;

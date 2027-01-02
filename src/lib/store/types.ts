@@ -90,12 +90,20 @@ export interface Store {
 
   getDraw(teamId: string): Promise<TeamDraw | null>;
   /**
+   * Takes a theme, or swaps it for another. Does nothing once the team has drawn.
+   * Throws DRAW_CLOSED, NOT_ON_TEAM, THEME_GONE, or DRAW_LOCKED when everyone on
+   * the team has already drawn with another one.
+   */
+  chooseTheme(eventId: string, teamId: string, userId: string, themeId: string): Promise<void>;
+  /**
    * The team's first draw. The store picks, not the caller. Does nothing if they
    * have drawn. Throws DRAW_CLOSED or NOT_ON_TEAM.
    */
   drawTheme(eventId: string, teamId: string, userId: string): Promise<void>;
-  /** Their second and last. Does nothing if it's used up. */
+  /** The second and last draw. Does nothing without a first, or after a second. */
   redrawTheme(teamId: string, userId: string): Promise<void>;
+  /** Takes these themes away from the teams that have them, who choose again. */
+  resetDraws(eventId: string, themeIds: string[]): Promise<void>;
   /** Lets the team draw as if it never had. */
   clearDraw(teamId: string): Promise<void>;
 

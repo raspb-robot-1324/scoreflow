@@ -13,7 +13,7 @@ export const STORES: [string, () => Promise<Store>][] = [
       createLocalStore({
         file: null,
         seed: () => ({
-          version: 4,
+          version: 5,
           events: [],
           users: [],
           projects: [],

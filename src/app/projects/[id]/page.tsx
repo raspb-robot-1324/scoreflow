@@ -182,7 +182,7 @@ export default async function ProjectPage({ params }: Props) {
           {staff && (
             <Window title={t("staff.title")}>
               {draw && (
-                <ThemeNote draw={draw} label={t("draw.theirs")} locale={await getLocale()} className="mb-3.5" />
+                <ThemeNote draw={draw} label={t(draw.drawn ? "draw.theirs" : "path.theirs")} locale={await getLocale()} className="mb-3.5" />
               )}
               <StaffPanel projectId={id} info={moderation(project)} readOnly={Boolean(user?.viewAs)} />
             </Window>

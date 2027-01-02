@@ -344,6 +344,16 @@ export function createSupabaseStore(
     }
   }
 
+  /** The team's row, unless it has one. */
+  const startDraw = (row: Row) =>
+    run(
+      "startDraw",
+      sb.from("team_draws").upsert(row, { onConflict: "project_id", ignoreDuplicates: true }),
+    );
+  /** For a team that has a row but hasn't drawn. */
+  const changeChoice = (teamId: string, row: Row) =>
+    sb.from("team_draws").update(row).eq("project_id", teamId).eq("draws", 0);
+
   async function deleteTeam(id: string) {
     await run("deleteTeam", sb.from("profiles").update({ project_id: null }).eq("project_id", id));
     await removeVerdicts(id);
@@ -571,18 +581,17 @@ export function createSupabaseStore(
       if (error) throw toAppError(error, "getDraw");
       return data ? toDraw(data) : null;
     },
-    // The database picks the theme in bhx_draw(), one team at a time: pressing
+    // The rules are in bhx_draw(), which handles one team at a time: pressing
     // twice, or two teammates pressing together, can't give a second draw.
-    drawTheme: (eventId, teamId, userId) =>
-      run(
-        "drawTheme",
-        sb
-          .from("team_draws")
-          .upsert(
-            { event_id: eventId, project_id: teamId, drawn_by: userId },
-            { onConflict: "project_id", ignoreDuplicates: true },
-          ),
-      ),
+    async chooseTheme(eventId, teamId, userId, themeId) {
+      const choice = { theme_id: themeId, drawn_by: userId };
+      await startDraw({ event_id: eventId, project_id: teamId, draws: 0, ...choice });
+      await run("chooseTheme", changeChoice(teamId, choice));
+    },
+    async drawTheme(eventId, teamId, userId) {
+      await startDraw({ event_id: eventId, project_id: teamId, draws: 1, drawn_by: userId });
+      await run("drawTheme", changeChoice(teamId, { draws: 1, drawn_by: userId, drawn_at: now() }));
+    },
     redrawTheme: (teamId, userId) =>
       run(
         "redrawTheme",
@@ -592,6 +601,17 @@ export function createSupabaseStore(
           .eq("project_id", teamId)
           .eq("draws", 1),
       ),
+    async resetDraws(eventId, themeIds) {
+      if (themeIds.length === 0) return;
+      await run(
+        "resetDraws",
+        sb
+          .from("team_draws")
+          .update({ theme_id: "", previous_id: null, draws: 0, carried: false })
+          .eq("event_id", eventId)
+          .in("theme_id", themeIds),
+      );
+    },
     clearDraw: (teamId) =>
       run("clearDraw", sb.from("team_draws").delete().eq("project_id", teamId)),
 

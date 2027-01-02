@@ -10,7 +10,7 @@ import { getMainAdminEmail } from "../env";
 import { AppError } from "../errors";
 import { defaultRubric } from "../scoring";
 import { getStore } from "../store";
-import { MIN_THEMES } from "../themes";
+import { hasPaths, MIN_CONSTRAINTS } from "../themes";
 import type {
   EventConfig,
   EventPhase,
@@ -270,35 +270,41 @@ export async function deleteTeam(teamId: string) {
   await (await getStore()).deleteTeam(teamId);
 }
 
+const sameThemes = (a: Theme[], b: Theme[]) => {
+  const key = (list: Theme[]) =>
+    JSON.stringify(list.map((t) => [t.id, t.kind, t.nameFr, t.nameEn, t.textFr, t.textEn]));
+  return key(a) === key(b);
+};
+
 /**
- * A theme a team has drawn can be reworded but not removed. Changing the list
- * under a draw that is open must leave enough to draw from.
+ * Themes and constraints can change at any time. Teams that have one follow its
+ * new wording; teams that had one that is gone choose again, from scratch.
+ * `before` is the list the organizer was editing, so that two of them can't undo
+ * each other's changes without knowing.
  */
-export async function setThemes(eventId: string, themes: Theme[]) {
-  const store = await getStore();
-  const snapshot = await store.getSnapshot(eventId);
-  if (!snapshot) throw new AppError("EVENT_NOT_FOUND");
+export async function setThemes(eventId: string, before: Theme[], themes: Theme[]) {
+  const event = await requireEvent(eventId);
+  if (!sameThemes(before, event.themes)) throw new AppError("THEMES_CHANGED");
   const next = themes.map((theme) => ({
     ...theme,
     id: theme.id || `theme-${randomUUID().slice(0, 8)}`,
   }));
-  const kept = new Set(next.map((theme) => theme.id));
-  const lost = snapshot.draws.find((draw) => !kept.has(draw.themeId));
-  if (lost) {
-    const theme = snapshot.event.themes.find(({ id }) => id === lost.themeId);
-    if (theme) throw new AppError("THEME_DRAWN", { name: `${theme.nameFr} / ${theme.nameEn}` });
+  if (event.themesReleased && !hasPaths({ themes: next })) {
+    throw new AppError("THEMES_TOO_FEW", { min: MIN_CONSTRAINTS });
   }
-  if (snapshot.event.themesReleased && next.length < MIN_THEMES) {
-    throw new AppError("THEMES_TOO_FEW", { min: MIN_THEMES });
-  }
+  const store = await getStore();
   await store.updateEvent(eventId, { themes: next });
+  // After the list, never before: from here on nobody can take a removed one.
+  const kept = new Set(next.map((theme) => `${theme.kind}/${theme.id}`));
+  const gone = event.themes.filter((theme) => !kept.has(`${theme.kind}/${theme.id}`));
+  await store.resetDraws(eventId, gone.map((theme) => theme.id));
 }
 
-/** The button: every team's draw unlocks. Taking it back pauses the draw. */
+/** The button: every team can choose and draw. Taking it back pauses that. */
 export async function releaseThemes(eventId: string, released: boolean) {
   const event = await requireEvent(eventId);
-  if (released && event.themes.length < MIN_THEMES) {
-    throw new AppError("THEMES_TOO_FEW", { min: MIN_THEMES });
+  if (released && !hasPaths(event)) {
+    throw new AppError("THEMES_TOO_FEW", { min: MIN_CONSTRAINTS });
   }
   await (await getStore()).updateEvent(eventId, { themesReleased: released });
 }

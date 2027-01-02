@@ -394,7 +394,7 @@ describe("what leaves the server", () => {
   });
   it("never publishes an event's codes", () => {
     const event = eventFixture();
-    const themes = ["a", "b"].map((id) => ({ id, nameFr: "SECRET", nameEn: "SECRET", textFr: "", textEn: "" }));
+    const themes = ["a", "b"].map((id) => ({ id, kind: "constraint" as const, nameFr: "SECRET", nameEn: "SECRET", textFr: "", textEn: "" }));
     for (const themesReleased of [false, true]) {
       const view = publicEvent({ ...event, themes, themesReleased });
       expect(view.themes).toBe(themesReleased ? "open" : "soon");

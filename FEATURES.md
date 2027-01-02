@@ -5,7 +5,7 @@
 | | Sees | Does |
 |---|---|---|
 | **Anyone** | Projects | |
-| **Presenter** | Their team, theme and project, projects | Makes or joins a team of up to 4, draws its theme, writes the project page |
+| **Presenter** | Their team, theme and project, projects | Makes or joins a team of up to 4, picks its theme or draws a constraint, writes the project page |
 | **Public** | Ballot, projects | Ranks their favourites (3 by default) |
 | **Judge** | Their tables, projects, results | Scores with the event's rubric |
 | **Entrepreneurship team** | Projects, their prize | Chooses who wins "Meilleur potentiel entrepreneurial" |
@@ -18,7 +18,7 @@ An account gets its role from the code it signs up with. Presenters can't vote.
 | | Presenters | Public | Judges | Entrepreneurship team |
 |---|---|---|---|---|
 | **Before the event** | Sign up | Sign up | Sign up | Sign up |
-| **Teams** | Make a team or join one, draw a theme | Wait | Wait | Wait |
+| **Teams** | Make a team or join one, pick a theme or draw a constraint | Wait | Wait | Wait |
 | **Submissions** | Write their page | Browse | Browse | Browse |
 | **Voting** | See their table; the page is locked | Vote | Score | Choose their winner |
 | **Judging** | Stay at their table | See what they picked | Score | Choose their winner |
@@ -27,20 +27,25 @@ An account gets its role from the code it signs up with. Presenters can't vote.
 Only an organizer changes the phase, and can go back. Open pages follow by
 themselves.
 
-## Teams and the theme draw
+## Teams, themes and constraints
 
 - A team comes first and has its own name. Its project is created later, during
   submissions. Someone working alone makes a team of one.
 - Until they have a team, presenters see a reminder on every page.
-- Organizers write the themes and release them with one button. Until then, teams
-  only see a locked button.
-- One press draws for the whole team. Each theme goes to about as many teams as the
-  others.
-- One second draw per team. It never gives the same theme, and it's final.
-- Whoever joins later gets the team's theme. Someone who leaves and makes another team
-  takes the theme they already drew with them.
-- Judges and organizers see the theme next to the project. The public does not.
-- Teams can form and draw until submissions close.
+- Once organizers release the themes, each team picks one path: a theme, or the
+  mystery constraint, which it draws without seeing the list.
+- A team can change path until submissions close, or until it draws. After a draw it
+  can't go back to a theme.
+- One press draws for the whole team. Each constraint goes to about as many teams as
+  the others. One second draw per team: never the same constraint, and it's final.
+- Whoever joins later gets what the team has. Someone who leaves and makes another
+  team can't get a new draw that way.
+- Organizers can add, reword and remove themes and constraints at any time. New
+  wording reaches the teams that have it. Teams that lose theirs are told, and pick
+  again with both draws.
+- Judges and organizers see a team's theme or constraint next to its project. The
+  public does not.
+- Teams can form, choose and draw until submissions close.
 
 ## Project pages
 
@@ -72,7 +77,7 @@ themselves.
 - Table numbers, printable signs with QR codes.
 - Judges shared out evenly, or by hand. The number per project can change at any
   time; judges keep what they have already scored.
-- Themes: write, release, pause, and give a team a new draw.
+- Themes and constraints: write, change, release, pause, and let a team pick again.
 - Roles, teams, new passwords, new codes.
 - One of them is the main admin: only they can create organizer accounts, see the
   organizer code, and change, reset or remove another organizer.

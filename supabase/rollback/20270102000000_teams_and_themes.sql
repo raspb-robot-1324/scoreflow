@@ -6,6 +6,7 @@
 begin;
 
 drop trigger if exists bhx_link_draw on public.profiles;
+drop function if exists public.bhx_earlier_draw(uuid[], text);
 drop table if exists public.draw_people;
 drop table if exists public.team_draws;
 drop function if exists public.bhx_draw();

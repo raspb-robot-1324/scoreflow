@@ -126,12 +126,13 @@ async function Panel({
                   members: teamNames(team, users),
                   joinCode: team.joinCode,
                   project: team.started ? team.name : undefined,
-                  theme: draw && {
+                  theme: draw?.themeId ? {
                     id: draw.themeId,
+                    drawn: draw.draws > 0,
                     previousId: draw.previousId,
                     carried: draw.carried,
                     by: users.find((u) => u.id === draw.drawnBy)?.name,
-                  },
+                  } : undefined,
                 };
               })
               .sort((a, b) => a.name.localeCompare(b.name))}

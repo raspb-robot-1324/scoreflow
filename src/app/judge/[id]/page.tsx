@@ -71,7 +71,7 @@ export default async function ScorePage({ params }: { params: Promise<{ id: stri
               ))}
             </div>
           </div>
-          {draw && <ThemeNote draw={draw} label={t("draw.theirs")} locale={await getLocale()} className="mb-7" />}
+          {draw && <ThemeNote draw={draw} label={t(draw.drawn ? "draw.theirs" : "path.theirs")} locale={await getLocale()} className="mb-7" />}
           <ScoreSheet
             key={id}
             judgeId={user.id}

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useI18n } from "@/lib/i18n/client";
 import { fold } from "@/lib/text";
-import { MIN_THEMES } from "@/lib/themes";
+import { hasPaths, MIN_CONSTRAINTS } from "@/lib/themes";
 import type { EventPhase, Theme, ThemesStatus } from "@/lib/types";
 import { Confirm } from "../ui/confirm";
 import { TextField } from "../ui/field";
@@ -19,7 +19,7 @@ export type AdminTeam = {
   joinCode: string;
   /** Its name, once they've created it. */
   project?: string;
-  theme?: { id: string; previousId?: string; carried: boolean; by?: string };
+  theme?: { id: string; drawn: boolean; previousId?: string; carried: boolean; by?: string };
 };
 
 export function TeamsPanel({
@@ -54,6 +54,7 @@ export function TeamsPanel({
         <ThemesWindow
           key={JSON.stringify(themes)}
           themes={themes}
+          released={status === "open"}
           teamsOn={(id) => teams.filter((team) => team.theme?.id === id).length}
         />
         <ReleaseWindow
@@ -108,7 +109,7 @@ function ReleaseWindow({
       <p className="flex items-baseline gap-3 font-px text-[34px] leading-[0.95] text-deep">
         {t(`release.${status}`)}
       </p>
-      <p className="mt-2 leading-snug">{t(`release.${status}.text`, { min: MIN_THEMES })}</p>
+      <p className="mt-2 leading-snug">{t(`release.${status}.text`, { min: MIN_CONSTRAINTS })}</p>
       {status === "soon" && phase === "draft" && <p className="mt-2 leading-snug">{t("release.early")}</p>}
       {status !== "off" && (
         <p className="mt-2 leading-snug text-dim">{t("release.count", { drawn, teams })}</p>
@@ -153,83 +154,119 @@ const FIELDS = ["nameFr", "nameEn", "textFr", "textEn"] as const;
 const toDraft = (themes: Theme[]): Draft[] => themes.map((theme) => ({ ...theme, key: theme.id }));
 let added = 0;
 
-function ThemesWindow({ themes, teamsOn }: { themes: Theme[]; teamsOn: (id: string) => number }) {
+const KINDS = ["theme", "constraint"] as const;
+
+function ThemesWindow({
+  themes,
+  released,
+  teamsOn,
+}: {
+  themes: Theme[];
+  released: boolean;
+  teamsOn: (id: string) => number;
+}) {
   const { t, locale } = useI18n();
   const { act, pending } = useAdmin();
   const [drafts, setDrafts] = useState(() => toDraft(themes));
+  const nameOf = (theme: Theme) => (locale === "fr" ? theme.nameFr : theme.nameEn);
   const changed = JSON.stringify(drafts) !== JSON.stringify(toDraft(themes));
-  const valid = drafts.every((draft) => draft.nameFr.trim() && draft.nameEn.trim());
+  const complete = drafts.every((draft) => draft.nameFr.trim() && draft.nameEn.trim());
+  /** Released with nothing left to choose: the server would refuse. */
+  const tooFew = released && !hasPaths({ themes: drafts });
+  const constraints = drafts.filter((draft) => draft.kind === "constraint").length;
+  /** Removed, while teams have it. */
+  const losing = themes.filter((theme) => teamsOn(theme.id) > 0 && !drafts.some((d) => d.id === theme.id));
+
+  const save = () =>
+    act(
+      {
+        action: "setThemes",
+        before: themes,
+        themes: drafts.map(({ id, kind, nameFr, nameEn, textFr, textEn }) => ({ id, kind, nameFr, nameEn, textFr, textEn })),
+      },
+      t("themes.saved"),
+    );
+  const saveButton = (onClick?: () => void) => (
+    <button type="button" className="btn" disabled={!complete || !changed || tooFew || pending} onClick={onClick}>
+      {pending ? t("common.working") : t("common.save")}
+    </button>
+  );
 
   return (
     <Window title={t("themes.title")}>
       <p className="mb-5 max-w-[68ch] leading-snug">{t("themes.text")}</p>
-      {drafts.length > 0 && (
-        <ul className="grid gap-4">
-          {drafts.map((draft) => {
-            const count = teamsOn(draft.id);
-            const name = locale === "fr" ? draft.nameFr : draft.nameEn;
-            return (
-              <li key={draft.key} className="sheet grid gap-3.5 p-4 sm:grid-cols-2">
-                {FIELDS.map((field) => (
-                  <TextField
-                    key={field}
-                    label={t(`themes.${field}`)}
-                    value={draft[field]}
-                    maxLength={field.startsWith("name") ? 60 : 200}
-                    onChange={(event) =>
-                      setDrafts((list) =>
-                        list.map((d) => (d.key === draft.key ? { ...d, [field]: event.target.value } : d)),
-                      )
-                    }
-                  />
+      <div className="grid gap-8">
+        {KINDS.map((kind) => (
+          <section key={kind} aria-labelledby={`themes-${kind}`}>
+            <h3 id={`themes-${kind}`} className="font-px text-[31px] leading-none text-deep">
+              {t(`themes.${kind}.title`)}
+            </h3>
+            <p className="mt-1.5 max-w-[68ch] leading-snug text-dim">{t(`themes.${kind}.text`, { min: MIN_CONSTRAINTS })}</p>
+            <ul className="mt-3.5 grid gap-4 empty:hidden">
+              {drafts
+                .filter((draft) => draft.kind === kind)
+                .map((draft) => (
+                  <li key={draft.key} className="sheet grid gap-3.5 p-4 sm:grid-cols-2">
+                    {FIELDS.map((field) => (
+                      <TextField
+                        key={field}
+                        label={t(`themes.${field}`)}
+                        value={draft[field]}
+                        maxLength={field.startsWith("name") ? 60 : 200}
+                        onChange={(event) =>
+                          setDrafts((list) =>
+                            list.map((d) => (d.key === draft.key ? { ...d, [field]: event.target.value } : d)),
+                          )
+                        }
+                      />
+                    ))}
+                    <div className="flex items-center justify-between gap-3 sm:col-span-2">
+                      <p className="text-[15px] text-dim">{t.count("themes.teams", teamsOn(draft.id))}</p>
+                      <button
+                        type="button"
+                        className="btn btn-alt btn-sm"
+                        aria-label={t("rubric.removeName", { name: nameOf(draft) })}
+                        onClick={() => setDrafts((list) => list.filter((d) => d.key !== draft.key))}
+                      >
+                        {t("rubric.remove")}
+                      </button>
+                    </div>
+                  </li>
                 ))}
-                <div className="flex items-center justify-between gap-3 sm:col-span-2">
-                  <p className="text-[15px] text-dim">{t.count("themes.teams", count)}</p>
-                  {count === 0 && (
-                    <button
-                      type="button"
-                      className="btn btn-alt btn-sm"
-                      aria-label={t("rubric.removeName", { name })}
-                      onClick={() => setDrafts((list) => list.filter((d) => d.key !== draft.key))}
-                    >
-                      {t("rubric.remove")}
-                    </button>
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      <div className="mt-5 flex flex-wrap gap-2.5">
-        <button
-          type="button"
-          className="btn"
-          disabled={!valid || !changed || pending}
-          onClick={() =>
-            act(
-              {
-                action: "setThemes",
-                themes: drafts.map(({ id, nameFr, nameEn, textFr, textEn }) => ({ id, nameFr, nameEn, textFr, textEn })),
-              },
-              t("themes.saved"),
-            )
-          }
-        >
-          {pending ? t("common.working") : t("common.save")}
-        </button>
-        <button
-          type="button"
-          className="btn btn-alt"
-          onClick={() => {
-            added += 1;
-            const key = `new-${added}`;
-            setDrafts((list) => [...list, { id: "", key, nameFr: "", nameEn: "", textFr: "", textEn: "" }]);
-          }}
-        >
-          <PixelIcon name="plus" />
-          {t("themes.add")}
-        </button>
+            </ul>
+            {kind === "constraint" && constraints > 0 && constraints < MIN_CONSTRAINTS && (
+              <p className="mt-3 flex gap-3 leading-snug">
+                <PixelIcon name="warn" className="mt-1 text-blue" />
+                {t("themes.oneConstraint")}
+              </p>
+            )}
+            <button
+              type="button"
+              className="btn btn-alt btn-sm mt-3.5"
+              onClick={() => {
+                added += 1;
+                const key = `new-${added}`;
+                setDrafts((list) => [...list, { id: "", key, kind, nameFr: "", nameEn: "", textFr: "", textEn: "" }]);
+              }}
+            >
+              <PixelIcon name="plus" />
+              {t(`themes.${kind}.add`)}
+            </button>
+          </section>
+        ))}
+      </div>
+      {tooFew && <p className="mt-5 leading-snug">{t("error.THEMES_TOO_FEW", { min: MIN_CONSTRAINTS })}</p>}
+      <div className="mt-6 flex flex-wrap gap-2.5">
+        {losing.length > 0 ? (
+          <Confirm trigger={saveButton()} title={t("themes.removeTitle")} action={t("common.save")} danger onConfirm={save}>
+            {losing.map((theme) => (
+              <p key={theme.id}>{t.count("themes.losing", teamsOn(theme.id), { name: nameOf(theme) })}</p>
+            ))}
+            <p>{t("themes.losingAgain")}</p>
+          </Confirm>
+        ) : (
+          saveButton(save)
+        )}
         {changed && (
           <button type="button" className="px-2 underline" onClick={() => setDrafts(toDraft(themes))}>
             {t("rubric.undo")}
@@ -246,7 +283,7 @@ function TeamRow({ team, theme, before }: { team: AdminTeam; theme?: string; bef
   const notes = [
     team.theme?.carried && t("teams.carried"),
     before && t("teams.before", { name: before }),
-    team.theme?.by && t("teams.by", { name: team.theme.by }),
+    team.theme?.by && t(team.theme.drawn ? "teams.by" : "teams.chosenBy", { name: team.theme.by }),
   ].filter(Boolean);
   return (
     <Row

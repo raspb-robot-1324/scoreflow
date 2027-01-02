@@ -18,7 +18,7 @@ import {
   STORES,
   together,
 } from "../../store/testing/fixtures";
-import type { EventConfig, EventPhase, Project, User } from "../../types";
+import type { EventConfig, EventPhase, Project, Theme, User } from "../../types";
 import { saveScore } from "../judging";
 import {
   createProject,
@@ -30,7 +30,7 @@ import {
   previewCode,
   register,
 } from "../membership";
-import { drawTheme, loadDraw } from "../draw";
+import { chooseTheme, drawTheme, loadDraw, loadPath } from "../draw";
 import * as organizer from "../organizer";
 import { loadPrize, pickPrize } from "../prize";
 import { addImage, saveFields } from "../projects";
@@ -433,26 +433,33 @@ export function describeRules(index: number) {
       });
     });
 
-    describe("theme draw", () => {
-      const THEMES = ["a", "b", "c", "d"].map((id) => ({
-        id, nameFr: `Thème ${id}`, nameEn: `Theme ${id}`, textFr: "", textEn: "",
-      }));
+    describe("themes and the constraint draw", () => {
+      const entry = (kind: Theme["kind"]) => (id: string): Theme => ({
+        id, kind, nameFr: `Fr ${id}`, nameEn: `En ${id}`, textFr: "", textEn: "",
+      });
+      const CONSTRAINTS = ["a", "b", "c", "d"].map(entry("constraint"));
+      const THEMES = [...["x", "y"].map(entry("theme")), ...CONSTRAINTS];
+      const edit = async (next: Theme[]) =>
+        organizer.setThemes(event.id, (await store.getEvent(event.id))!.themes, next);
+      const without = (...ids: string[]) => THEMES.filter((theme) => !ids.includes(theme.id));
+      const path = async (user: User) => loadPath((await store.getEvent(event.id))!, user.projectId!);
       const team = async (size = 1) => {
         const people = await together(size, () => person(store, "participant", event.id));
         const made = await createTeam(people[0], "T");
         for (const mate of people.slice(1)) await joinTeam(mate, made.joinCode);
         return { id: made.id, code: made.joinCode, people: await Promise.all(people.map(fresh)) };
       };
-      const draw = (user: User, again = false) => drawTheme(user, again);
+      const draw = async (user: User, again = false) => (await drawTheme(user, again)).draw!;
+      const choose = async (user: User, id: string) => (await chooseTheme(user, id)).draw!;
       const drawn = async () => (await store.getSnapshot(event.id))!.draws;
       const spread = async () => {
         const list = await drawn();
-        const counts = THEMES.map(({ id }) => list.filter((d) => d.themeId === id).length);
+        const counts = CONSTRAINTS.map(({ id }) => list.filter((d) => d.themeId === id).length);
         return Math.max(...counts) - Math.min(...counts);
       };
       beforeEach(async () => {
         await phase("teams");
-        await organizer.setThemes(event.id, THEMES);
+        await edit(THEMES);
       });
 
       it("waits for the organizers' button", async () => {
@@ -542,19 +549,117 @@ export function describeRules(index: number) {
         expect(await drawn()).toEqual([]);
       });
 
-      it("protects themes that were drawn", async () => {
-        const without = (id: string) => THEMES.filter((theme) => theme.id !== id);
+      it("lets a team change its theme until it draws", async () => {
+        const { id, people: [ana, bo] } = await team(2);
+        expect(await errorCode(choose(ana, "x"))).toBe("DRAW_CLOSED");
+        expect((await path(ana)).options).toBeNull();
+        await organizer.releaseThemes(event.id, true);
+        expect(await path(ana)).toMatchObject({ draw: null, removed: false, options: { mystery: true } });
+        // What can be drawn stays hidden.
+        expect(JSON.stringify(await path(ana))).not.toMatch(/En [abcd]/);
+        expect(await errorCode(choose(ana, "a"))).toBe("THEME_GONE");
+        expect(await choose(ana, "x")).toMatchObject({ drawn: false, redraw: false, theme: { id: "x" } });
+        expect(await choose(bo, "y")).toMatchObject({ drawn: false, theme: { id: "y" } });
+        expect(await errorCode(draw(ana, true))).toBe("DRAW_CLEARED");
+
+        const first = await draw(ana);
+        expect(first).toMatchObject({ drawn: true, final: false, redraw: true, carried: false });
+        expect(first.previous).toBeUndefined();
+        // Too late: the answer is what the team drew.
+        expect((await choose(bo, "x")).theme.id).toBe(first.theme.id);
+        await store.chooseTheme(event.id, id, bo.id, "x").catch((error) => expect(error.message).toBe("DRAW_LOCKED"));
+        expect((await draw(bo)).theme.id).toBe(first.theme.id);
+        expect(await draw(bo, true)).toMatchObject({ final: true, redraw: false });
+        expect(await drawn()).toHaveLength(1);
+      });
+
+      it("settles on one answer when teammates choose and draw at once", async () => {
+        await organizer.releaseThemes(event.id, true);
+        const { people } = await team(4);
+        await Promise.allSettled([choose(people[0], "x"), draw(people[1]), choose(people[2], "y"), draw(people[3])]);
+        const list = await drawn();
+        expect(list).toHaveLength(1);
+        expect(list[0]).toMatchObject({ draws: 1, themeId: expect.stringMatching(/^[abcd]$/) });
+      });
+
+      it("doesn't let a new team undo a draw, but doesn't punish new teammates", async () => {
+        await organizer.releaseThemes(event.id, true);
+        const { code, people: [ana] } = await team();
+        const first = await draw(ana);
+        const bo = await person(store, "participant", event.id);
+        await joinTeam(bo, code);
+        await leaveTeam(await fresh(ana), false);
+        const made = await createTeam(await fresh(ana), "Fresh start");
+        expect(await errorCode(choose(await fresh(ana), "x"))).toBe("DRAW_LOCKED");
+        const cleo = await person(store, "participant", event.id);
+        await joinTeam(cleo, made.joinCode);
+        expect((await choose(await fresh(cleo), "x")).theme.id).toBe("x");
+        // Choosing a theme doesn't wipe the slate: the constraint comes back.
+        expect(await draw(await fresh(ana))).toMatchObject({ carried: true, theme: { id: first.theme.id } });
+      });
+
+      it("follows new wording, and starts over when something is removed", async () => {
+        await organizer.releaseThemes(event.id, true);
+        const { people: [ana] } = await team();
+        const { people: [bo] } = await team();
+        const { people: [cleo] } = await team();
+        const { theme } = await draw(ana);
+        await draw(ana, true);
+        const second = (await path(ana)).draw!;
+        await choose(bo, "x");
+        await choose(cleo, "y");
+
+        await edit(THEMES.map((t) => ({ ...t, nameEn: `New ${t.id}` })));
+        expect((await path(ana)).draw?.theme.nameEn).toBe(`New ${second.theme.id}`);
+        expect((await path(bo)).draw?.theme.nameEn).toBe("New x");
+
+        await edit(without(second.theme.id, "x"));
+        for (const user of [ana, bo]) expect(await path(user)).toMatchObject({ draw: null, removed: true });
+        expect((await path(cleo)).draw?.theme.id).toBe("y");
+        expect(await errorCode(choose(bo, "x"))).toBe("THEME_GONE");
+        expect((await choose(bo, "y")).theme.id).toBe("y");
+        // Ana's team is free to take a theme, and gets both draws again.
+        expect((await choose(ana, "y")).drawn).toBe(false);
+        expect(await draw(ana)).toMatchObject({ carried: false, final: false, redraw: true });
+        expect((await draw(ana, true)).final).toBe(true);
+        expect(theme.kind).toBe("constraint");
+        expect((await path(ana)).removed).toBe(false);
+      });
+
+      it("adds and removes safely while teams are drawing", async () => {
+        await organizer.releaseThemes(event.id, true);
+        const teams = await together(8, () => team());
+        await Promise.allSettled([
+          ...teams.map(({ people }) => draw(people[0])),
+          edit([...without("a", "b"), entry("constraint")("e")]),
+          ...teams.map(({ people }) => draw(people[0], true)),
+        ]);
+        for (const { themeId } of await drawn()) expect(themeId).toMatch(/^[cde]?$/);
+        for (const { people } of teams) expect((await draw(people[0])).theme.id).toMatch(/^[cde]$/);
+      });
+
+      it("hides the draw when there's nothing to draw", async () => {
         await organizer.releaseThemes(event.id, true);
         const { people: [ana] } = await team();
         const { theme } = await draw(ana);
-        expect(await errorCode(organizer.setThemes(event.id, without(theme.id)))).toBe("THEME_DRAWN");
-        const reworded = THEMES.map((t) => ({ ...t, nameEn: `New ${t.id}` }));
-        await organizer.setThemes(event.id, reworded);
-        expect((await draw(ana)).theme.nameEn).toBe(`New ${theme.id}`);
-        expect(await errorCode(organizer.setThemes(event.id, reworded.filter((t) => t.id === theme.id)))).toBe("THEMES_TOO_FEW");
-        const empty = eventFixture();
-        await store.insertEvent(empty);
-        expect(await errorCode(organizer.releaseThemes(empty.id, true))).toBe("THEMES_TOO_FEW");
+        await edit(THEMES.filter((t) => t.kind === "theme" || t.id === theme.id));
+        expect(await path(ana)).toMatchObject({ draw: { redraw: false, final: false }, options: { mystery: false } });
+      });
+
+      it("keeps something to choose while it's released", async () => {
+        await organizer.releaseThemes(event.id, true);
+        expect(await errorCode(edit([CONSTRAINTS[0]]))).toBe("THEMES_TOO_FEW");
+        expect(await errorCode(edit([THEMES[0]]))).toBe("OK");
+        expect(await errorCode(edit(CONSTRAINTS.slice(0, 2)))).toBe("OK");
+        await organizer.releaseThemes(event.id, false);
+        expect(await errorCode(edit([]))).toBe("OK");
+        expect(await errorCode(organizer.releaseThemes(event.id, true))).toBe("THEMES_TOO_FEW");
+      });
+
+      it("refuses a change made on an outdated list", async () => {
+        await edit(without("x"));
+        expect(await errorCode(organizer.setThemes(event.id, THEMES, without("y")))).toBe("THEMES_CHANGED");
+        expect((await store.getEvent(event.id))!.themes.map((t) => t.id)).toEqual(["y", "a", "b", "c", "d"]);
       });
     });
 

@@ -11,7 +11,7 @@ import { ProjectStart, StartWindows, TeamWindow } from "@/components/team/team-w
 import { Window } from "@/components/ui/window";
 import { getLocale, getTranslator } from "@/lib/i18n/server";
 import { canFormTeams } from "@/lib/phase-access";
-import { loadDraw } from "@/lib/services/draw";
+import { loadPath } from "@/lib/services/draw";
 import { getStore } from "@/lib/store";
 import { ownerOf, teamNameOf } from "@/lib/team";
 import { themesStatus } from "@/lib/themes";
@@ -55,7 +55,7 @@ export default async function MyProjectPage() {
     );
   }
 
-  const [members, draw] = await Promise.all([store.listMembers([team.id]), loadDraw(event, team.id)]);
+  const [members, path] = await Promise.all([store.listMembers([team.id]), loadPath(event, team.id)]);
 
   if (forming) {
     const submissions = event.phase === "submission";
@@ -71,7 +71,7 @@ export default async function MyProjectPage() {
     return (
       <Page title={t(submissions ? "nav.mine" : "nav.team")}>
         {themed && (
-          <DrawWindow key={`draw-${team.id}`} initial={draw} canDraw={forming} readOnly={Boolean(user.viewAs)} />
+          <DrawWindow key={`draw-${team.id}`} initial={path} canDraw={forming} readOnly={Boolean(user.viewAs)} />
         )}
         {submissions && team.started ? (
           <ProjectEditor
@@ -121,8 +121,8 @@ export default async function MyProjectPage() {
           <p className="max-w-[60ch]">
             {team.boothNumber ? t(`booth.${event.phase === "judging" ? "judging" : "voting"}`) : t("booth.none.text")}
           </p>
-          {draw && (
-            <ThemeNote draw={draw} label={t("draw.yours")} locale={await getLocale()} className="mt-5 max-w-[60ch]" />
+          {path.draw && (
+            <ThemeNote draw={path.draw} label={t(path.draw.drawn ? "draw.yours" : "path.yours")} locale={await getLocale()} className="mt-5 max-w-[60ch]" />
           )}
         </Window>
         <Window title={team.name}>

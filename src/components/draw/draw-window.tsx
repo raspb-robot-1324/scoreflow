@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { useI18n } from "@/lib/i18n/client";
-import { themeText, type DrawView } from "@/lib/themes";
+import { themeText, type TeamPath } from "@/lib/themes";
 import { useAction } from "@/lib/use-action";
 import { useLiveEvent } from "../shell/live-event";
 import { Confirm } from "../ui/confirm";
@@ -11,21 +11,22 @@ import { PixelIcon } from "../ui/pixel-icon";
 import { Window } from "../ui/window";
 import { Wheel } from "./wheel";
 
-/** How often a teammate's page asks whether someone has drawn. */
+/** How often a teammate's page asks whether someone has chosen or drawn. */
 const WATCH_MS = 6_000;
-/** Once there's a theme, only a second draw could change it. */
+/** Once they have something, changes are rare: a teammate's, or an organizer's. */
 const WATCH_AGAIN_MS = 20_000;
 
 /**
- * The team's theme: waiting, drawing, drawn. The server picks; this only shows
- * it. Whoever presses, every teammate's page plays the same draw.
+ * The team's path: waiting, choosing a theme, or drawing a constraint. The server
+ * picks the constraint; this only shows it. Whoever presses, every teammate's page
+ * plays the same draw.
  */
 export function DrawWindow({
   initial,
   canDraw,
   readOnly,
 }: {
-  initial: DrawView | null;
+  initial: TeamPath;
   /** The phase allows it. Whether themes are out comes from the live event. */
   canDraw: boolean;
   readOnly: boolean;
@@ -34,48 +35,53 @@ export function DrawWindow({
   const event = useLiveEvent();
   const [pending, run] = useAction();
   /** The latest from the server. */
-  const [draw, setDraw] = useState(initial);
+  const [path, setPath] = useState(initial);
   /** The draw this page has finished showing. */
-  const [shownAt, setShownAt] = useState(initial?.drawnAt);
+  const [shownAt, setShownAt] = useState(initial.draw?.drawnAt);
   const [celebrate, setCelebrate] = useState(false);
+  /** They have a theme, and are looking at the others. */
+  const [changing, setChanging] = useState(false);
+  const [drawing, setDrawing] = useState(false);
   const [seen, setSeen] = useState(initial);
   if (initial !== seen) {
     setSeen(initial);
-    setDraw(initial);
+    setPath(initial);
   }
 
+  const { draw, options } = path;
   const released = event?.themes === "open";
-  const open = canDraw && released;
-  const spinning = pending || (draw !== null && draw.drawnAt !== shownAt);
-  const final = draw?.final ?? false;
+  const open = canDraw && released && options !== null;
+  const spinning = (pending && drawing) || (draw !== null && draw.drawn && draw.drawnAt !== shownAt);
 
   const busy = useRef(false);
   useEffect(() => {
-    busy.current = spinning;
-  }, [spinning]);
+    busy.current = spinning || pending;
+  }, [spinning, pending]);
 
+  const watching = canDraw && released;
   const has = draw !== null;
   useEffect(() => {
-    if (!open || final) return;
+    if (!watching) return;
     const timer = setInterval(async () => {
       if (document.hidden || busy.current) return;
       try {
         const response = await fetch("/api/draw", { signal: AbortSignal.timeout(8000) });
         if (!response.ok) return;
-        const { draw: latest } = (await response.json()) as { draw: DrawView | null };
-        if (!busy.current) setDraw(latest);
+        const latest = (await response.json()) as TeamPath;
+        if (!busy.current) setPath(latest);
       } catch {
         // Offline for a moment. The next round will tell.
       }
     }, has ? WATCH_AGAIN_MS : WATCH_MS);
     return () => clearInterval(timer);
-  }, [open, final, has]);
+  }, [watching, has]);
 
-  const press = (again: boolean) => {
+  const send = (body: { themeId: string } | { again: boolean }) => {
     setCelebrate(false);
+    setDrawing("again" in body);
     return run(async () => {
-      const result = await api<{ draw: DrawView }>("POST", "/api/draw", { again });
-      setDraw(result.draw);
+      setPath(await api<TeamPath>("POST", "/api/draw", body));
+      setChanging(false);
     });
   };
 
@@ -85,10 +91,67 @@ export function DrawWindow({
     setCelebrate(true);
   }, [drawnAt]);
 
+  if (open && !spinning && (!draw || (changing && !draw.drawn))) {
+    return (
+      <Window title={t("path.title")} bodyClassName="md:!p-7">
+        {path.removed && (
+          <p className="mb-4 flex gap-3 leading-snug font-semibold" role="status">
+            <PixelIcon name="warn" className="mt-1 text-blue" />
+            {t("path.removed")}
+          </p>
+        )}
+        <p className="max-w-[68ch] leading-snug">{t("path.text")}</p>
+        <ul className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {options.themes.map((theme) => {
+            const { name, text } = themeText(theme, locale);
+            const ours = theme.id === draw?.theme.id;
+            return (
+              <PathCard key={theme.id} name={name} text={text}>
+                <button
+                  type="button"
+                  className="btn w-full"
+                  aria-label={t("path.takeName", { name })}
+                  disabled={pending || readOnly || ours}
+                  onClick={() => send({ themeId: theme.id })}
+                >
+                  {t(ours ? "path.ours" : "path.take")}
+                </button>
+              </PathCard>
+            );
+          })}
+          {options.mystery && (
+            <PathCard name={t("path.mystery")} text={t("path.mysteryText")} mystery>
+              <Confirm
+                trigger={
+                  <button type="button" className="btn w-full" disabled={pending || readOnly}>
+                    {t("draw.submit")}
+                  </button>
+                }
+                title={t("draw.submit")}
+                action={t("draw.confirm")}
+                onConfirm={() => {
+                  void send({ again: false });
+                }}
+              >
+                <p>{t("draw.locks")}</p>
+                <p>{t("draw.everyone")}</p>
+              </Confirm>
+            </PathCard>
+          )}
+        </ul>
+        {draw && (
+          <button type="button" className="mt-4 underline" onClick={() => setChanging(false)}>
+            {t("path.keep", { name: themeText(draw.theme, locale).name })}
+          </button>
+        )}
+      </Window>
+    );
+  }
+
   if (draw && !spinning) {
     const theme = themeText(draw.theme, locale);
     return (
-      <Window title={t("draw.yours")} bodyClassName="relative overflow-hidden md:!p-7">
+      <Window title={t(draw.drawn ? "draw.yours" : "path.yours")} bodyClassName="relative overflow-hidden md:!p-7">
         {celebrate && <Burst />}
         <div className="relative flex flex-wrap items-end justify-between gap-x-10 gap-y-5">
           <div className="flex-1 basis-[420px]" role="status">
@@ -98,18 +161,26 @@ export function DrawWindow({
             {theme.text && <p className="mt-3 max-w-[56ch] text-[19px] leading-snug">{theme.text}</p>}
             {draw.carried && <p className="mt-3 max-w-[56ch] text-dim">{t("draw.carried")}</p>}
           </div>
-          {open && !final && (
+          {open && !draw.drawn && (
+            <div className="grid max-w-[300px] gap-2">
+              <button type="button" className="btn btn-alt" disabled={readOnly} onClick={() => setChanging(true)}>
+                {t("path.change")}
+              </button>
+              <p className="text-[15px] leading-snug text-dim">{t("path.until")}</p>
+            </div>
+          )}
+          {open && draw.redraw && (
             <div className="grid max-w-[300px] gap-2">
               <Confirm
                 trigger={
-                  <button type="button" className="btn btn-alt" disabled={readOnly}>
+                  <button type="button" className="btn btn-alt" disabled={readOnly || pending}>
                     {t("draw.again")}
                   </button>
                 }
                 title={t("draw.again")}
                 action={t("draw.againSubmit")}
                 onConfirm={() => {
-                  void press(true);
+                  void send({ again: true });
                 }}
               >
                 <p>{t("draw.againLose", { name: theme.name })}</p>
@@ -118,7 +189,7 @@ export function DrawWindow({
               <p className="text-[15px] leading-snug text-dim">{t("draw.onceMore")}</p>
             </div>
           )}
-          {final && (
+          {draw.final && (
             <p className="flex items-center gap-2.5 font-semibold">
               <PixelIcon name="check" className="text-go" />
               {t("draw.final")}
@@ -130,28 +201,37 @@ export function DrawWindow({
   }
 
   return (
-    <Window title={t("draw.title")} bodyClassName="md:!p-7">
+    <Window title={t(spinning ? "draw.title" : "path.title")} bodyClassName="md:!p-7">
       <div className="grid items-center gap-6 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] md:gap-9">
-        <div className="max-md:order-2">
-          <p className="leading-snug">{t(open ? "draw.intro" : "draw.soon")}</p>
-          {open && <p className="mt-3 text-[16px] leading-snug text-dim">{t("draw.everyone")}</p>}
-          <button
-            type="button"
-            className="btn mt-5 w-full !min-h-[62px] !text-[21px] sm:w-auto sm:!px-9"
-            disabled={!open || spinning || readOnly}
-            onClick={() => press(false)}
-          >
-            {t(spinning ? "draw.spinning" : open ? "draw.submit" : "draw.locked")}
-          </button>
-        </div>
+        <p className="text-[19px] leading-snug max-md:order-2">{t(spinning ? "draw.spinning" : "path.soon")}</p>
         <Wheel
           spinning={spinning}
-          names={draw?.wheel.map((theme) => (locale === "fr" ? theme.nameFr : theme.nameEn))}
-          result={draw ? themeText(draw.theme, locale).name : undefined}
+          names={draw?.drawn ? draw.wheel.map((theme) => (locale === "fr" ? theme.nameFr : theme.nameEn)) : undefined}
+          result={draw?.drawn && draw.drawnAt !== shownAt ? themeText(draw.theme, locale).name : undefined}
           onStop={stopped}
         />
       </div>
     </Window>
+  );
+}
+
+function PathCard({
+  name,
+  text,
+  mystery,
+  children,
+}: {
+  name: string;
+  text: string;
+  mystery?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <li className="sheet flex flex-col gap-3 p-4">
+      <p className={`font-px text-[clamp(32px,3.2vw,40px)] leading-[0.88] ${mystery ? "text-blue" : "text-deep"}`}>{name}</p>
+      {text && <p className="leading-snug">{text}</p>}
+      <div className="mt-auto pt-2">{children}</div>
+    </li>
   );
 }
 

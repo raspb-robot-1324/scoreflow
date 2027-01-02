@@ -39,7 +39,7 @@ themselves.
 - One second draw per team. It never gives the same theme, and it's final.
 - Whoever joins later gets the team's theme. Someone who leaves and makes another team
   takes the theme they already drew with them.
-- The project page, judges and organizers see the theme next to the project.
+- Judges and organizers see the theme next to the project. The public does not.
 - Teams can form and draw until submissions close.
 
 ## Project pages

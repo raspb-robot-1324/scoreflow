@@ -205,6 +205,7 @@ const toPrizePick = (row: Row): PrizePick => ({
 
 const toDraw = (row: Row): TeamDraw => ({
   teamId: text(row.project_id),
+  choiceId: text(row.choice_id),
   themeId: text(row.theme_id),
   previousId: optional(row.previous_id),
   draws: Number(row.draws),
@@ -350,9 +351,8 @@ export function createSupabaseStore(
       "startDraw",
       sb.from("team_draws").upsert(row, { onConflict: "project_id", ignoreDuplicates: true }),
     );
-  /** For a team that has a row but hasn't drawn. */
-  const changeChoice = (teamId: string, row: Row) =>
-    sb.from("team_draws").update(row).eq("project_id", teamId).eq("draws", 0);
+  const changeDraw = (teamId: string, row: Row) =>
+    sb.from("team_draws").update(row).eq("project_id", teamId);
 
   async function deleteTeam(id: string) {
     await run("deleteTeam", sb.from("profiles").update({ project_id: null }).eq("project_id", id));
@@ -584,20 +584,22 @@ export function createSupabaseStore(
     // The rules are in bhx_draw(), which handles one team at a time: pressing
     // twice, or two teammates pressing together, can't give a second draw.
     async chooseTheme(eventId, teamId, userId, themeId) {
-      const choice = { theme_id: themeId, drawn_by: userId };
+      const choice = { choice_id: themeId, drawn_by: userId };
       await startDraw({ event_id: eventId, project_id: teamId, draws: 0, ...choice });
-      await run("chooseTheme", changeChoice(teamId, choice));
+      await run("chooseTheme", changeDraw(teamId, choice));
     },
     async drawTheme(eventId, teamId, userId) {
       await startDraw({ event_id: eventId, project_id: teamId, draws: 1, drawn_by: userId });
-      await run("drawTheme", changeChoice(teamId, { draws: 1, drawn_by: userId, drawn_at: now() }));
+      await run("drawTheme", changeDraw(teamId, { draws: 1, drawn_by: userId, drawn_at: now() }).eq("draws", 0));
+      // They had drawn before, and come back from a theme.
+      await run("drawTheme", changeDraw(teamId, { choice_id: "", drawn_by: userId }).neq("choice_id", ""));
     },
     redrawTheme: (teamId, userId) =>
       run(
         "redrawTheme",
         sb
           .from("team_draws")
-          .update({ draws: 2, drawn_by: userId, drawn_at: now() })
+          .update({ draws: 2, choice_id: "", drawn_by: userId, drawn_at: now() })
           .eq("project_id", teamId)
           .eq("draws", 1),
       ),

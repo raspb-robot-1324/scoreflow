@@ -19,7 +19,7 @@ export type AdminTeam = {
   joinCode: string;
   /** Its name, once they've created it. */
   project?: string;
-  theme?: { id: string; drawn: boolean; previousId?: string; carried: boolean; by?: string };
+  theme?: { id: string; drawn: boolean; kept?: string; previousId?: string; carried: boolean; by?: string };
 };
 
 export function TeamsPanel({
@@ -79,7 +79,7 @@ export function TeamsPanel({
         ) : (
           <ul className="sheet rows">
             {shown.map((team) => (
-              <TeamRow key={team.id} team={team} theme={nameOf(team.theme?.id)} before={nameOf(team.theme?.previousId)} />
+              <TeamRow key={team.id} team={team} theme={nameOf(team.theme?.id)} before={nameOf(team.theme?.previousId)} kept={nameOf(team.theme?.kept)} />
             ))}
           </ul>
         )}
@@ -277,11 +277,12 @@ function ThemesWindow({
   );
 }
 
-function TeamRow({ team, theme, before }: { team: AdminTeam; theme?: string; before?: string }) {
+function TeamRow({ team, theme, before, kept }: { team: AdminTeam; theme?: string; before?: string; kept?: string }) {
   const { t } = useI18n();
   const { act } = useAdmin();
   const notes = [
     team.theme?.carried && t("teams.carried"),
+    kept && t("teams.kept", { name: kept }),
     before && t("teams.before", { name: before }),
     team.theme?.by && t(team.theme.drawn ? "teams.by" : "teams.chosenBy", { name: team.theme.by }),
   ].filter(Boolean);

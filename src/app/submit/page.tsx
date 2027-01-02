@@ -9,7 +9,7 @@ import { Page } from "@/components/shell/page";
 import { ProjectEditor } from "@/components/team/project-editor";
 import { ProjectStart, StartWindows, TeamWindow } from "@/components/team/team-windows";
 import { Window } from "@/components/ui/window";
-import { getLocale, getTranslator } from "@/lib/i18n/server";
+import { getTranslator } from "@/lib/i18n/server";
 import { canFormTeams } from "@/lib/phase-access";
 import { loadPath } from "@/lib/services/draw";
 import { getStore } from "@/lib/store";
@@ -122,7 +122,7 @@ export default async function MyProjectPage() {
             {team.boothNumber ? t(`booth.${event.phase === "judging" ? "judging" : "voting"}`) : t("booth.none.text")}
           </p>
           {path.draw && (
-            <ThemeNote draw={path.draw} label={t(path.draw.drawn ? "draw.yours" : "path.yours")} locale={await getLocale()} className="mt-5 max-w-[60ch]" />
+            <ThemeNote draw={path.draw} className="mt-5 max-w-[60ch]" />
           )}
         </Window>
         <Window title={team.name}>

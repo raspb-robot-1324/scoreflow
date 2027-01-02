@@ -18,7 +18,7 @@ import { tally } from "@/lib/preflight";
 import { countedScores } from "@/lib/scoring";
 import { getStore } from "@/lib/store";
 import { teamNameOf } from "@/lib/team";
-import { themesStatus } from "@/lib/themes";
+import { drawView, pathId, themesStatus } from "@/lib/themes";
 import type { EventSnapshot } from "@/lib/types";
 import { isMainAdmin } from "@/lib/services/organizer";
 import { requireViewer } from "@/lib/viewer";
@@ -126,11 +126,12 @@ async function Panel({
                   members: teamNames(team, users),
                   joinCode: team.joinCode,
                   project: team.started ? team.name : undefined,
-                  theme: draw?.themeId ? {
-                    id: draw.themeId,
-                    drawn: draw.draws > 0,
-                    previousId: draw.previousId,
-                    carried: draw.carried,
+                  theme: draw && drawView(event, draw) ? {
+                    id: pathId(draw)!,
+                    drawn: !draw.choiceId,
+                    kept: draw.choiceId ? draw.themeId : undefined,
+                    previousId: draw.choiceId ? undefined : draw.previousId,
+                    carried: !draw.choiceId && draw.carried,
                     by: users.find((u) => u.id === draw.drawnBy)?.name,
                   } : undefined,
                 };

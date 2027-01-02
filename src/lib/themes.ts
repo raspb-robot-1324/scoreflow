@@ -53,25 +53,28 @@ export interface DrawView {
   /** They may draw again, and there is something else to draw. */
   redraw: boolean;
   carried: boolean;
-  /** Tells one draw from the next. */
+  /** When they last drew: tells one draw from the next. */
   drawnAt: string;
   /** What goes by on the wheel. */
   wheel: Pick<Theme, "nameFr" | "nameEn">[];
 }
 
+/** What the team's project has to follow right now. */
+export const pathId = (draw: TeamDraw | null | undefined) => draw?.choiceId || draw?.themeId || undefined;
+
 export function drawView(event: Themes, draw: TeamDraw | null): DrawView | null {
   const find = (id?: string) => event.themes.find((theme) => theme.id === id);
-  const theme = find(draw?.themeId);
+  const theme = find(pathId(draw));
   if (!draw || !theme) return null;
-  const drawn = draw.draws > 0;
+  const drawn = !draw.choiceId;
   const wheel = constraintsOf(event).filter(({ id }) => id !== draw.previousId);
   return {
     theme,
     drawn,
-    previous: find(draw.previousId),
-    final: draw.draws >= MAX_DRAWS,
+    previous: drawn ? find(draw.previousId) : undefined,
+    final: drawn && draw.draws >= MAX_DRAWS,
     redraw: drawn && draw.draws < MAX_DRAWS && constraintsOf(event).some(({ id }) => id !== theme.id),
-    carried: draw.carried,
+    carried: drawn && draw.carried,
     drawnAt: draw.drawnAt,
     wheel: drawn ? wheel.map(({ nameFr, nameEn }) => ({ nameFr, nameEn })) : [],
   };
@@ -82,11 +85,13 @@ export interface TeamPath {
   draw: DrawView | null;
   /** What they can choose, once released. Never the constraints themselves. */
   options: { themes: Theme[]; mystery: boolean } | null;
+  /** The constraint they drew, while they're on a theme. It waits for them. */
+  kept: Theme | null;
   /** Organizers removed what they had. */
   removed: boolean;
 }
 
-export const NO_PATH: TeamPath = { draw: null, options: null, removed: false };
+export const NO_PATH: TeamPath = { draw: null, options: null, kept: null, removed: false };
 
 export function teamPath(event: EventConfig, draw: TeamDraw | null): TeamPath {
   const view = drawView(event, draw);
@@ -96,6 +101,7 @@ export function teamPath(event: EventConfig, draw: TeamDraw | null): TeamPath {
       themesStatus(event) === "open"
         ? { themes: themesOf(event), mystery: constraintsOf(event).length >= MIN_CONSTRAINTS }
         : null,
+    kept: (!view?.drawn && event.themes.find(({ id }) => id === draw?.themeId)) || null,
     removed: draw !== null && view === null,
   };
 }

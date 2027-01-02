@@ -16,22 +16,19 @@ async function requireOpen(user: User): Promise<{ event: EventConfig; teamId: st
   return { event, teamId: user.projectId };
 }
 
-/**
- * Takes one of the themes. A team can change its mind until it draws a
- * constraint. If a teammate just drew one, the answer is that constraint.
- */
+/** Takes one of the themes. A constraint the team has drawn waits for it. */
 export async function chooseTheme(user: User, themeId: string): Promise<TeamPath> {
   const { event, teamId } = await requireOpen(user);
   if (!themesOf(event).some((theme) => theme.id === themeId)) throw new AppError("THEME_GONE");
   const store = await getStore();
-  const current = await store.getDraw(teamId);
-  if (!current?.draws) await store.chooseTheme(event.id, teamId, user.id, themeId);
+  await store.chooseTheme(event.id, teamId, user.id, themeId);
   return teamPath(event, await store.getDraw(teamId));
 }
 
 /**
- * Draws the team's constraint, or draws it again. Any member can press the button
- * and the store makes sure it counts once: whoever presses late gets the result.
+ * Takes the constraint path: draws the team's constraint, or goes back to the one
+ * it drew. `again` is the second draw. Any member can press the button and the
+ * store makes sure it counts once: whoever presses late gets the result.
  */
 export async function drawTheme(user: User, again: boolean): Promise<TeamPath> {
   const { event, teamId } = await requireOpen(user);
@@ -41,13 +38,13 @@ export async function drawTheme(user: User, again: boolean): Promise<TeamPath> {
 
   const path = teamPath(event, await store.getDraw(teamId));
   // An organizer changed something while their page showed the old draw.
-  if (!path.draw?.drawn) throw new AppError("DRAW_CLEARED");
+  if (!path.draw) throw new AppError("DRAW_CLEARED");
   return path;
 }
 
-/** What the team has so far, for the jury. */
-export async function loadDraw(event: EventConfig, teamId: string): Promise<DrawView | null> {
-  if (themesStatus(event) === "off") return null;
+/** The team's path, for the jury. Undefined when the event has no themes. */
+export async function loadDraw(event: EventConfig, teamId: string): Promise<DrawView | null | undefined> {
+  if (themesStatus(event) === "off") return undefined;
   return drawView(event, await (await getStore()).getDraw(teamId));
 }
 

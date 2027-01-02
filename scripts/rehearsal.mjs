@@ -77,7 +77,7 @@ class Person {
     const result = await this.do("GET", url);
     // A raw key on screen means a missing translation.
     const visible = result.text.replace(/<(script|style)[\s\S]*?<\/\1>/g, "").replace(/<[^>]*>/g, "\n");
-    const leaked = visible.match(/^(nav|phase|error|field|vote|judge|prize|codes|results|team|teams|draw|path|themes|release|start|role|admin|common|warn|check)\.[\w.]+$/m);
+    const leaked = visible.match(/^(nav|phase|error|field|vote|judge|prize|codes|results|team|teams|draw|path|jury|themes|release|start|role|admin|common|warn|check)\.[\w.]+$/m);
     check(`${this.name} ${url} shows an untranslated text`, !leaked, leaked?.[0]);
     return { ...result, visible };
   }
@@ -177,7 +177,9 @@ async function rehearse() {
   check("one second draw per team, never the same constraint", themeOf(second, 0).size === 1 && ![...themeOf(second, 0)].some((name) => themeOf(pressed, 0).has(name)) && second.every((r) => r.json.draw.final));
   const theme0 = [...themeOf(second, 0)][0];
   check("a third changes nothing", (await presenters[2].do("POST", "/api/draw", { again: true })).json.draw.theme.nameEn === theme0);
-  check("a team that has drawn keeps its constraint", (await presenters[1].do("POST", "/api/draw", { themeId: offered[0].id })).json.draw.theme.nameEn === theme0);
+  const away = (await presenters[1].do("POST", "/api/draw", { themeId: offered[0].id })).json;
+  check("a team can leave its constraint for a theme", away.draw.theme.nameEn === offered[0].nameEn && away.kept.nameEn === theme0);
+  check("and finds the same one when it comes back", (await presenters[2].do("POST", "/api/draw", { again: false })).json.draw.theme.nameEn === theme0);
   check("teammates see it", (await presenters[3].page("/submit")).visible.includes(theme0));
 
   step("An organizer changes the list while teams have it");
@@ -290,7 +292,7 @@ async function rehearse() {
     const stop = routes[0].find((id) => id === projects[0]) ?? routes[0][0];
     const { visible } = await judges[0].page(`/judge/${stop}`);
     const { theme, drawn } = await finalOf(projects.indexOf(stop));
-    check("judges see what to judge against", visible.includes(drawn ? "Constraint they drew" : "Theme they chose") && visible.includes(theme.nameEn));
+    check("judges see what to judge against", visible.includes(drawn ? "Path: mystery constraint" : "Path: a theme") && visible.includes(theme.nameEn));
     check("the public doesn't", !(await anyone.page(`/projects/${stop}`)).text.includes("Secret-"));
   }
   await Promise.all([

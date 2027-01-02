@@ -5,7 +5,8 @@
 --    `started` says whether the team has created its project yet. Every project
 --    that exists today counts as started, so nothing changes for it.
 -- 3. Each team chooses one of the themes organizers wrote, or draws a surprise
---    constraint, which it may draw again once.
+--    constraint, which it may draw again once. It can change path, and finds the
+--    same constraint if it comes back.
 --
 -- Best run before deploying the app, but either order works: it only adds things,
 -- and until it runs the app leaves out the Teams phase and the themes. Safe to run twice.
@@ -32,11 +33,14 @@ create table if not exists public.team_draws (
   id uuid primary key default gen_random_uuid(),
   event_id text not null references public.events (id) on delete cascade,
   project_id text unique references public.projects (id) on delete set null,
-  -- Empty when organizers removed what the team had.
+  -- The theme they chose. Empty on the constraint path.
+  choice_id text not null default '',
+  -- The constraint they drew, kept while they're on a theme. Empty until they
+  -- draw, or if organizers remove it.
   theme_id text not null default '',
-  -- What they had before drawing again.
+  -- The constraint they had before drawing again.
   previous_id text,
-  -- 0: a theme they chose. 1 or 2: a constraint they drew, once or twice.
+  -- How many times they've drawn.
   draws int not null default 1 check (draws in (0, 1, 2)),
   -- Brought along by a teammate who had already drawn with another team.
   carried boolean not null default false,
@@ -54,15 +58,16 @@ create table if not exists public.draw_people (
 );
 create index if not exists draw_people_draw_id_idx on public.draw_people (draw_id);
 
--- What these people drew with another team, if it's still on the list.
-create or replace function public.bhx_earlier_draw(people uuid[], event text)
+-- What someone on this team drew with another one, if it's still on the list.
+create or replace function public.bhx_earlier_draw(team text, event text)
 returns setof public.team_draws
 language sql stable set search_path = '' as $$
   select draw.*
-  from public.draw_people link
+  from public.profiles person
+  join public.draw_people link on link.person_id = person.id
   join public.team_draws draw on draw.id = link.draw_id
   join public.events on events.id = draw.event_id
-  where link.person_id = any (people) and draw.event_id = event
+  where person.project_id = team and draw.event_id = event
     and events.themes @> jsonb_build_array(
       jsonb_build_object('id', draw.theme_id, 'kind', 'constraint'))
   order by draw.draws desc, draw.drawn_at
@@ -75,19 +80,13 @@ create or replace function public.bhx_draw() returns trigger
 language plpgsql set search_path = '' as $$
 declare
   this_event record;
-  people uuid[];
   earlier public.team_draws;
 begin
-  if tg_op = 'UPDATE' then
-    -- Not a draw: the team or the person was deleted, or what they had was removed.
-    if (new.theme_id = '' and new.draws = 0)
-      or (new.draws = old.draws and new.theme_id = old.theme_id) then
-      return new;
-    end if;
-    -- Once a team has drawn, only the second draw is left.
-    if old.draws > 0 and not (old.draws = 1 and new.draws = 2) then
-      raise exception 'DRAW_LOCKED';
-    end if;
+  -- Nothing to decide: the team or the person was deleted, or organizers removed
+  -- the constraint.
+  if tg_op = 'UPDATE' and (new.draws < old.draws
+    or (new.draws = old.draws and new.choice_id = old.choice_id)) then
+    return new;
   end if;
 
   -- One at a time. It also makes a phase change wait for draws in flight.
@@ -97,8 +96,6 @@ begin
     or this_event.phase not in ('teams', 'submission') then
     raise exception 'DRAW_CLOSED';
   end if;
-  select array_agg(id) into people
-  from public.profiles where project_id = new.project_id;
   if not exists (
     select 1 from public.profiles
     where id = new.drawn_by and role = 'participant'
@@ -107,24 +104,18 @@ begin
     raise exception 'NOT_ON_TEAM';
   end if;
 
-  if new.draws = 0 then
-    if not this_event.themes @> jsonb_build_array(
-      jsonb_build_object('id', new.theme_id, 'kind', 'theme')) then
-      raise exception 'THEME_GONE';
-    end if;
-    -- A new team made of people who have all drawn isn't a way out of it.
-    if not exists (
-      select 1 from unnest(people) person
-      where not exists (select 1 from public.bhx_earlier_draw(array[person], new.event_id))
-    ) then
-      raise exception 'DRAW_LOCKED';
-    end if;
-    new.drawn_at := now();
+  if new.choice_id <> '' and not this_event.themes @> jsonb_build_array(
+    jsonb_build_object('id', new.choice_id, 'kind', 'theme')) then
+    raise exception 'THEME_GONE';
+  end if;
+  -- Only a change of path: what they drew stays as it is.
+  if new.draws = 0 or (tg_op = 'UPDATE' and new.draws = old.draws) then
     return new;
   end if;
 
+  new.choice_id := '';
   if tg_op = 'INSERT' or old.draws = 0 then
-    select * into earlier from public.bhx_earlier_draw(people, new.event_id);
+    select * into earlier from public.bhx_earlier_draw(new.project_id, new.event_id);
     if found then
       new.theme_id := earlier.theme_id;
       new.previous_id := earlier.previous_id;
@@ -191,10 +182,10 @@ alter table public.draw_people enable row level security;
 revoke all on public.team_draws, public.draw_people from public, anon, authenticated;
 grant all on public.team_draws, public.draw_people to service_role;
 revoke execute on function public.bhx_draw(), public.bhx_link_draw(),
-  public.bhx_earlier_draw(uuid[], text)
+  public.bhx_earlier_draw(text, text)
   from public, anon, authenticated;
 -- bhx_draw() calls it, as the server.
-grant execute on function public.bhx_earlier_draw(uuid[], text) to service_role;
+grant execute on function public.bhx_earlier_draw(text, text) to service_role;
 
 commit;
 

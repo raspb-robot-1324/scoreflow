@@ -268,7 +268,7 @@ describe("teams and themes migration", () => {
     await db.exec(`update events set themes_released = true, themes =
       '[{"id":"t","kind":"theme"},{"id":"a","kind":"constraint"},{"id":"b","kind":"constraint"}]'`);
     await db.exec("set role service_role");
-    await db.exec(`insert into team_draws (event_id, project_id, drawn_by, theme_id, draws) values ('e', 'old', '${uuid(3)}', 't', 0)`);
+    await db.exec(`insert into team_draws (event_id, project_id, drawn_by, choice_id, draws) values ('e', 'old', '${uuid(3)}', 't', 0)`);
     await db.exec("update team_draws set draws = 1 where project_id = 'old'");
     await db.exec("update team_draws set draws = 2 where project_id = 'old'");
     await db.exec("reset role");

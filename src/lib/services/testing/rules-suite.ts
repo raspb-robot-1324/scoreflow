@@ -549,52 +549,57 @@ export function describeRules(index: number) {
         expect(await drawn()).toEqual([]);
       });
 
-      it("lets a team change its theme until it draws", async () => {
-        const { id, people: [ana, bo] } = await team(2);
+      it("lets a team switch paths, and keeps the constraint it drew", async () => {
+        const { people: [ana, bo] } = await team(2);
         expect(await errorCode(choose(ana, "x"))).toBe("DRAW_CLOSED");
         expect((await path(ana)).options).toBeNull();
         await organizer.releaseThemes(event.id, true);
-        expect(await path(ana)).toMatchObject({ draw: null, removed: false, options: { mystery: true } });
+        expect(await path(ana)).toMatchObject({ draw: null, kept: null, removed: false, options: { mystery: true } });
         // What can be drawn stays hidden.
         expect(JSON.stringify(await path(ana))).not.toMatch(/En [abcd]/);
         expect(await errorCode(choose(ana, "a"))).toBe("THEME_GONE");
         expect(await choose(ana, "x")).toMatchObject({ drawn: false, redraw: false, theme: { id: "x" } });
         expect(await choose(bo, "y")).toMatchObject({ drawn: false, theme: { id: "y" } });
-        expect(await errorCode(draw(ana, true))).toBe("DRAW_CLEARED");
+        // No second draw without a first.
+        expect(await draw(ana, true)).toMatchObject({ drawn: false, theme: { id: "y" } });
 
         const first = await draw(ana);
         expect(first).toMatchObject({ drawn: true, final: false, redraw: true, carried: false });
-        expect(first.previous).toBeUndefined();
-        // Too late: the answer is what the team drew.
-        expect((await choose(bo, "x")).theme.id).toBe(first.theme.id);
-        await store.chooseTheme(event.id, id, bo.id, "x").catch((error) => expect(error.message).toBe("DRAW_LOCKED"));
-        expect((await draw(bo)).theme.id).toBe(first.theme.id);
-        expect(await draw(bo, true)).toMatchObject({ final: true, redraw: false });
+        for (const id of ["x", "y", "x"]) {
+          expect(await choose(bo, id)).toMatchObject({ drawn: false, final: false, theme: { id } });
+          expect((await path(ana)).kept?.id).toBe(first.theme.id);
+          expect(await draw(ana)).toEqual(first);
+          expect((await path(ana)).kept).toBeNull();
+        }
+        const second = await draw(bo, true);
+        expect(second).toMatchObject({ final: true, redraw: false, previous: { id: first.theme.id } });
+        await choose(ana, "y");
+        expect(await draw(ana)).toEqual(second);
+        await choose(ana, "y");
+        expect((await draw(ana, true)).theme.id).toBe("y");
+        expect(await draw(ana)).toEqual(second);
         expect(await drawn()).toHaveLength(1);
       });
 
-      it("settles on one answer when teammates choose and draw at once", async () => {
+      it("draws once when teammates choose and draw at the same time", async () => {
         await organizer.releaseThemes(event.id, true);
         const { people } = await team(4);
-        await Promise.allSettled([choose(people[0], "x"), draw(people[1]), choose(people[2], "y"), draw(people[3])]);
+        await Promise.all([choose(people[0], "x"), draw(people[1]), choose(people[2], "y"), draw(people[3])].map((p) => p.catch(() => null)));
         const list = await drawn();
         expect(list).toHaveLength(1);
         expect(list[0]).toMatchObject({ draws: 1, themeId: expect.stringMatching(/^[abcd]$/) });
+        expect((await draw(people[0])).theme.id).toBe(list[0].themeId);
       });
 
-      it("doesn't let a new team undo a draw, but doesn't punish new teammates", async () => {
+      it("doesn't give a new draw to people who go through a theme or a new team", async () => {
         await organizer.releaseThemes(event.id, true);
         const { code, people: [ana] } = await team();
         const first = await draw(ana);
-        const bo = await person(store, "participant", event.id);
-        await joinTeam(bo, code);
+        await joinTeam(await person(store, "participant", event.id), code);
+        await choose(ana, "x");
         await leaveTeam(await fresh(ana), false);
-        const made = await createTeam(await fresh(ana), "Fresh start");
-        expect(await errorCode(choose(await fresh(ana), "x"))).toBe("DRAW_LOCKED");
-        const cleo = await person(store, "participant", event.id);
-        await joinTeam(cleo, made.joinCode);
-        expect((await choose(await fresh(cleo), "x")).theme.id).toBe("x");
-        // Choosing a theme doesn't wipe the slate: the constraint comes back.
+        await createTeam(await fresh(ana), "Fresh start");
+        expect((await choose(await fresh(ana), "y")).theme.id).toBe("y");
         expect(await draw(await fresh(ana))).toMatchObject({ carried: true, theme: { id: first.theme.id } });
       });
 
@@ -618,6 +623,13 @@ export function describeRules(index: number) {
         expect((await path(cleo)).draw?.theme.id).toBe("y");
         expect(await errorCode(choose(bo, "x"))).toBe("THEME_GONE");
         expect((await choose(bo, "y")).theme.id).toBe("y");
+        // A constraint removed while its team is on a theme is forgotten.
+        const dan = (await team()).people[0];
+        const kept = (await draw(dan)).theme.id;
+        await choose(dan, "y");
+        await edit((await store.getEvent(event.id))!.themes.filter((t) => t.id !== kept));
+        expect(await path(dan)).toMatchObject({ draw: { theme: { id: "y" } }, kept: null, removed: false });
+        expect(await draw(dan)).toMatchObject({ carried: false, final: false });
         // Ana's team is free to take a theme, and gets both draws again.
         expect((await choose(ana, "y")).drawn).toBe(false);
         expect(await draw(ana)).toMatchObject({ carried: false, final: false, redraw: true });

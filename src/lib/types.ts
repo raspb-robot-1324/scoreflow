@@ -143,14 +143,19 @@ export interface Theme {
   textEn: string;
 }
 
-/** The theme a team chose, or the constraint it drew. */
+/**
+ * The path a team is on, and the constraint it drew, which it keeps: it can go to
+ * a theme and back. See `pathId` for the one that counts.
+ */
 export interface TeamDraw {
   teamId: string;
-  /** Empty when organizers removed what they had: they choose again. */
+  /** The theme they chose. Empty on the constraint path. */
+  choiceId: string;
+  /** The constraint they drew. Empty until they do, or if organizers remove it. */
   themeId: string;
   /** What they had before drawing again. */
   previousId?: string;
-  /** 0 for a theme they chose, 1 for a constraint, 2 once they've drawn again. */
+  /** How many times they've drawn: 0, 1, or 2 once they've drawn again. */
   draws: number;
   /** A teammate had already drawn with another team: they brought that constraint along. */
   carried: boolean;

@@ -34,8 +34,8 @@ themselves.
 - Until they have a team, presenters see a reminder on every page.
 - Once organizers release the themes, each team picks one path: a theme, or the
   mystery constraint, which it draws without seeing the list.
-- A team can change path until submissions close, or until it draws. After a draw it
-  can't go back to a theme.
+- A team can change path until submissions close. It keeps the constraint it drew: if
+  it goes to a theme and comes back, it finds the same one.
 - One press draws for the whole team. Each constraint goes to about as many teams as
   the others. One second draw per team: never the same constraint, and it's final.
 - Whoever joins later gets what the team has. Someone who leaves and makes another
@@ -43,8 +43,8 @@ themselves.
 - Organizers can add, reword and remove themes and constraints at any time. New
   wording reaches the teams that have it. Teams that lose theirs are told, and pick
   again with both draws.
-- Judges and organizers see a team's theme or constraint next to its project. The
-  public does not.
+- Judges see each project's path in words: the theme or the constraint, its
+  explanation, and what it means for the project. The public does not.
 - Teams can form, choose and draw until submissions close.
 
 ## Project pages

@@ -137,12 +137,10 @@ export function createLocalStore(
     }
   };
 
-  const teammates = (db: LocalData, teamId: string) =>
-    db.users.filter((u) => u.projectId === teamId);
-
-  /** What these people drew with another team, if it's still on the list. */
-  const earlierDraw = (db: LocalData, event: EventConfig, people: User[]) =>
-    people
+  /** What someone on the team drew with another one, if it's still on the list. */
+  const earlierDraw = (db: LocalData, event: EventConfig, teamId: string) =>
+    db.users
+      .filter((u) => u.projectId === teamId)
       .map((u) => db.draws.find((d) => d.id === db.drawPeople[u.id]))
       .filter((d) => d !== undefined)
       .filter((d) => d.eventId === event.id && constraintsOf(event).some((t) => t.id === d.themeId))
@@ -311,24 +309,27 @@ export function createLocalStore(
     getDraw: (teamId) => read((db) => db.draws.find((d) => d.teamId === teamId) ?? null),
     chooseTheme: (eventId, teamId, userId, themeId) =>
       write((db) => {
-        const draw = db.draws.find((d) => d.teamId === teamId);
-        if (draw?.draws) return;
         const { event } = requireDrawOpen(db, eventId, teamId, userId);
         if (!themesOf(event).some((t) => t.id === themeId)) throw new AppError("THEME_GONE");
-        if (teammates(db, teamId).every((u) => earlierDraw(db, event, [u]))) {
-          throw new AppError("DRAW_LOCKED");
+        const draw = db.draws.find((d) => d.teamId === teamId);
+        const choice = { choiceId: themeId, drawnBy: userId };
+        if (draw) Object.assign(draw, choice);
+        else {
+          const none = { themeId: "", draws: 0, carried: false, drawnAt: now() };
+          db.draws.push({ id: randomUUID(), eventId, teamId, ...none, ...choice });
         }
-        const chosen = { themeId, drawnBy: userId, drawnAt: now() };
-        if (draw) Object.assign(draw, chosen);
-        else db.draws.push({ id: randomUUID(), eventId, teamId, draws: 0, carried: false, ...chosen });
       }),
     drawTheme: (eventId, teamId, userId) =>
       write((db) => {
-        const existing = db.draws.find((d) => d.teamId === teamId);
-        if (existing?.draws) return;
         const { event, pick } = requireDrawOpen(db, eventId, teamId, userId);
-        const earlier = earlierDraw(db, event, teammates(db, teamId));
+        const existing = db.draws.find((d) => d.teamId === teamId);
+        if (existing?.draws) {
+          Object.assign(existing, { choiceId: "", drawnBy: userId });
+          return;
+        }
+        const earlier = earlierDraw(db, event, teamId);
         const draw = {
+          choiceId: "",
           themeId: earlier?.themeId ?? pick(),
           previousId: earlier?.previousId,
           draws: earlier?.draws ?? 1,
@@ -345,6 +346,7 @@ export function createLocalStore(
         const draw = db.draws.find((d) => d.teamId === teamId);
         if (!draw?.draws || draw.draws >= MAX_DRAWS) return;
         const { pick } = requireDrawOpen(db, draw.eventId, teamId, userId);
+        draw.choiceId = "";
         draw.previousId = draw.themeId;
         draw.themeId = pick(draw.previousId);
         draw.draws += 1;

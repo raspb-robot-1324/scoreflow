@@ -79,6 +79,7 @@ themselves.
   time; judges keep what they have already scored.
 - Themes and constraints: write, change, release, pause, and let a team pick again.
 - Roles, teams, new passwords, new codes.
+- Create judge accounts, with a password to send them.
 - One of them is the main admin: only they can create organizer accounts, see the
   organizer code, and change, reset or remove another organizer.
 - Remove someone from the website: their account, vote and scores go; their project

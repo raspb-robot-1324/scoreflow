@@ -8,33 +8,39 @@ import { CopyButton } from "../ui/copy-button";
 import { TextField } from "../ui/field";
 import { useAdmin } from "./use-admin";
 
-type Login = { name: string; email: string; password: string };
+type NewRole = "judge" | "admin";
+type Login = { name: string; email: string; password: string; role: NewRole };
 
-/** Makes an organizer account and shows its password, once. */
-export function AddOrganizer() {
+/**
+ * Makes an account for a judge, or for an organizer if you're the main admin.
+ * Shows its password, once.
+ */
+export function AddPerson({ mainAdmin }: { mainAdmin: boolean }) {
   const { t } = useI18n();
   const { run, pending, refresh } = useAdmin();
-  const [open, setOpen] = useState(false);
+  const [adding, setAdding] = useState<NewRole>();
   const [emailError, setEmailError] = useState<string>();
   const [made, setMade] = useState<Login>();
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!adding) return;
     const data = new FormData(event.currentTarget);
     setEmailError(undefined);
     void run(async () => {
       try {
         setMade(
           await api<Login>("POST", "/api/admin", {
-            action: "createOrganizer",
+            action: "createAccount",
+            role: adding,
             name: String(data.get("name") ?? ""),
             email: String(data.get("email") ?? ""),
           }),
         );
-        setOpen(false);
+        setAdding(undefined);
       } catch (failure) {
         if (!(failure instanceof ApiError)) throw failure;
-        if (failure.code === "EMAIL_TAKEN") setEmailError(t("organizer.emailTaken"));
+        if (failure.code === "EMAIL_TAKEN") setEmailError(t("newPerson.emailTaken"));
         else if (failure.code === "INVALID_INPUT") setEmailError(t("account.badEmail"));
         else setEmailError(errorMessage(t, failure));
       }
@@ -48,21 +54,21 @@ export function AddOrganizer() {
       {made && (
         <div role="status" className="sheet mb-3 flex flex-wrap items-center gap-3 p-3">
           <div className="min-w-0 flex-1 basis-[220px] leading-snug">
-            <p>{t("organizer.made", { name: made.name })}</p>
+            <p>{t(`newPerson.${made.role}Made`, { name: made.name })}</p>
             <p className="mt-2 break-all">{made.email}</p>
             <b className="mt-1 block font-px text-[34px] font-normal leading-none">{made.password}</b>
           </div>
           <CopyButton
             text={`${window.location.origin}/login\n${made.email}\n${made.password}`}
-            label={t("organizer.copy")}
+            label={t("newPerson.copy")}
           />
         </div>
       )}
-      {open ? (
+      {adding ? (
         <form onSubmit={submit} className="sheet grid gap-4 p-3">
-          <p className="leading-snug">{t("organizer.text")}</p>
+          <p className="leading-snug">{t(`newPerson.${adding}Text`)}</p>
           <div className="grid gap-4 sm:grid-cols-2">
-            <TextField label={t("organizer.name")} name="name" required maxLength={80} autoComplete="off" autoFocus />
+            <TextField label={t("newPerson.name")} name="name" required maxLength={80} autoComplete="off" autoFocus />
             <TextField
               label={t("account.email")}
               name="email"
@@ -76,26 +82,31 @@ export function AddOrganizer() {
           </div>
           <div className="flex flex-wrap gap-2">
             <button type="submit" className="btn btn-sm" disabled={pending}>
-              {pending ? t("common.working") : t("organizer.submit")}
+              {pending ? t("common.working") : t("newPerson.submit")}
             </button>
-            <button type="button" className="btn btn-alt btn-sm" disabled={pending} onClick={() => setOpen(false)}>
+            <button type="button" className="btn btn-alt btn-sm" disabled={pending} onClick={() => setAdding(undefined)}>
               {t("common.cancel")}
             </button>
           </div>
         </form>
       ) : (
-        <button
-          type="button"
-          className="btn btn-alt btn-sm"
-          onClick={() => {
-            // The next password must never be read as the last person's.
-            setMade(undefined);
-            setEmailError(undefined);
-            setOpen(true);
-          }}
-        >
-          {t("organizer.add")}
-        </button>
+        <div className="flex flex-wrap gap-2">
+          {(mainAdmin ? (["judge", "admin"] as const) : (["judge"] as const)).map((role) => (
+            <button
+              key={role}
+              type="button"
+              className="btn btn-alt btn-sm"
+              onClick={() => {
+                // The next password must never be read as the last person's.
+                setMade(undefined);
+                setEmailError(undefined);
+                setAdding(role);
+              }}
+            >
+              {t(`newPerson.${role}`)}
+            </button>
+          ))}
+        </div>
       )}
     </div>
   );

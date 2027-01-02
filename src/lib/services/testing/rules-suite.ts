@@ -197,12 +197,12 @@ export function describeRules(index: number) {
       it("creates organizers, and never takes over an account that exists", async () => {
         const boss = await mainAdmin();
         const email = `org-${event.id}@example.com`;
-        const made = await organizer.createOrganizer(boss, event.id, { name: "New", email });
+        const made = await organizer.createAccount(boss, event.id, { role: "admin", name: "New", email });
         const id = await store.verifyPassword(email, made.password);
         expect(await store.getUser(id)).toMatchObject({ name: "New", role: "admin", eventId: event.id });
 
         const voter = await person(store, "voter", event.id);
-        const attempt = organizer.createOrganizer(boss, event.id, { name: "Me", email: voter.email });
+        const attempt = organizer.createAccount(boss, event.id, { role: "admin", name: "Me", email: voter.email });
         expect(await errorCode(attempt)).toBe("EMAIL_TAKEN");
         expect(await fresh(voter)).toEqual(voter);
         expect(await store.verifyPassword(voter.email, "correct horse")).toBe(voter.id);
@@ -214,7 +214,7 @@ export function describeRules(index: number) {
         const third = await person(store, "admin", event.id);
         const voter = await person(store, "voter", event.id);
         const attempts = (by: User) => [
-          () => organizer.createOrganizer(by, event.id, { name: "X", email: `x-${event.id}@example.com` }),
+          () => organizer.createAccount(by, event.id, { role: "admin", name: "X", email: `x-${event.id}@example.com` }),
           () => organizer.setRole(by, event.id, voter.id, "admin"),
           () => organizer.setRole(by, event.id, third.id, "voter"),
           () => organizer.resetPassword(by, event.id, third.id),
@@ -231,6 +231,10 @@ export function describeRules(index: number) {
         expect(await store.verifyPassword(boss.email, "correct horse")).toBe(boss.id);
         // Everyone else is still any organizer's job, and so is their own password.
         expect(await errorCode(organizer.setRole(second, event.id, voter.id, "judge"))).toBe("OK");
+        const email = `judge-${event.id}@example.com`;
+        const made = await organizer.createAccount(second, event.id, { role: "judge", name: "J", email });
+        const judge = await store.getUser(await store.verifyPassword(email, made.password));
+        expect(judge).toMatchObject({ role: "judge", eventId: event.id });
         expect(await errorCode(organizer.resetPassword(second, event.id, voter.id))).toBe("OK");
         expect(await errorCode(organizer.resetPassword(second, event.id, second.id))).toBe("OK");
         // The email alone isn't enough, and without the setting nobody is the main admin.

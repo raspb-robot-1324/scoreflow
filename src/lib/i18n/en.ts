@@ -508,6 +508,13 @@ export const en = {
   "people.removeBack": "They can sign up again if they have a code.",
   "people.removeSubmit": "Remove for good",
   "people.removed": "{name} was removed.",
+  "organizer.add": "Add an organizer",
+  "organizer.text": "They get full control of the event, like you. You'll see their password next, to send them.",
+  "organizer.name": "Their name",
+  "organizer.submit": "Create the account",
+  "organizer.made": "{name} is an organizer. Send them this login, the password is shown only once:",
+  "organizer.copy": "Copy the login",
+  "organizer.emailTaken": "This email already has an account. Find it in the list below and change its role.",
 
   "codes.participant": "For hackers. Lets them create a project or join a team.",
   "codes.voter": "For visitors voting for the Public's Choice.",

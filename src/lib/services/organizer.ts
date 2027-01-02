@@ -306,3 +306,24 @@ export async function resetPassword(eventId: string, userId: string) {
   await (await getStore()).setPassword(userId, password);
   return { password };
 }
+
+/**
+ * A new account with full control of the event, for whoever shouldn't need the
+ * organizer code. Never touches an account that already exists: that's `setRole`.
+ * The password is shown once to the organizer who made it, never stored.
+ */
+export async function createOrganizer(
+  eventId: string,
+  input: { name: string; email: string },
+) {
+  await requireEvent(eventId);
+  const password = makeTemporaryPassword();
+  const { name, email } = await (await getStore()).createAccount({
+    name: input.name,
+    email: input.email,
+    password,
+    role: "admin",
+    eventId,
+  });
+  return { name, email, password };
+}

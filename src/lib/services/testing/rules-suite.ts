@@ -180,6 +180,19 @@ export function describeRules(index: number) {
         expect(again).toMatchObject({ role: "unassigned" });
       });
 
+      it("creates organizers, and never takes over an account that exists", async () => {
+        const email = `org-${event.id}@example.com`;
+        const made = await organizer.createOrganizer(event.id, { name: "New", email });
+        const id = await store.verifyPassword(email, made.password);
+        expect(await store.getUser(id)).toMatchObject({ name: "New", role: "admin", eventId: event.id });
+
+        const voter = await person(store, "voter", event.id);
+        const attempt = organizer.createOrganizer(event.id, { name: "Me", email: voter.email });
+        expect(await errorCode(attempt)).toBe("EMAIL_TAKEN");
+        expect(await fresh(voter)).toEqual(voter);
+        expect(await store.verifyPassword(voter.email, "correct horse")).toBe(voter.id);
+      });
+
       it("hides accounts from other events, like the check-in desk's", async () => {
         const admin = await person(store, "admin", event.id);
         const outsider = await person(store, "unassigned");

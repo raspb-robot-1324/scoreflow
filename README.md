@@ -58,7 +58,8 @@ Everything is in the control panel (`/admin`).
 7. **Now**: move to judging to end the vote, and close the event when judges
    are done. Results are only ever visible to judges and organizers.
 
-Someone used the wrong code, or forgot their password? **People** fixes both.
+Someone used the wrong code, or forgot their password? **People** fixes both. It also
+creates accounts for other organizers, so the organizer code can stay private.
 
 ## Where things are
 

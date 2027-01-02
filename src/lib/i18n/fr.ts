@@ -509,6 +509,13 @@ export const fr: Record<keyof typeof en, string> = {
   "people.removeBack": "Cette personne peut se réinscrire si elle a un code.",
   "people.removeSubmit": "Retirer pour de bon",
   "people.removed": "{name} ne fait plus partie du site.",
+  "organizer.add": "Ajouter quelqu'un à l'organisation",
+  "organizer.text": "Cette personne aura le contrôle complet de l'événement, comme toi. Tu verras ensuite son mot de passe, à lui envoyer.",
+  "organizer.name": "Son nom",
+  "organizer.submit": "Créer le compte",
+  "organizer.made": "{name} fait partie de l'organisation. Envoie-lui ces accès, le mot de passe est affiché une seule fois :",
+  "organizer.copy": "Copier les accès",
+  "organizer.emailTaken": "Ce courriel a déjà un compte. Trouve-le dans la liste plus bas et change son rôle.",
 
   "codes.participant": "Pour les hackers. Permet de créer un projet ou de rejoindre une équipe.",
   "codes.voter": "Pour les visiteurs qui votent pour le Choix du public.",

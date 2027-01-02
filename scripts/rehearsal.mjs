@@ -314,6 +314,23 @@ async function rehearse() {
   const { password } = (await admin({ action: "resetPassword", userId: lateId })).json;
   await new Person("Latecomer, new password").do("POST", "/api/auth/login", { email: "latecomer@example.com", password });
 
+  step("An organizer creates another one, and nobody else can");
+  const newcomer = { action: "createOrganizer", name: "New Organizer", email: "new-organizer@example.com" };
+  const signedIn = [presenters[4], voters[0], judges[0], business[0]];
+  for (const person of signedIn) await person.refused("ORGANIZERS_ONLY", "POST", "/api/admin", newcomer);
+  await new Person("Stranger").refused("SIGN_IN_REQUIRED", "POST", "/api/admin", newcomer);
+  await alex.refused("INVALID_INPUT", "POST", "/api/admin", { ...newcomer, role: "voter" });
+  await new Person("Self-made").do("POST", "/api/auth/register", { name: "Self Made", email: "self-made@example.com", password: PASSWORD, role: "admin" });
+  const selfMade = new Person("Self-made");
+  await selfMade.do("POST", "/api/auth/login", { email: "self-made@example.com", password: PASSWORD });
+  await selfMade.refused("ORGANIZERS_ONLY", "POST", "/api/admin", newcomer);
+  const login = (await admin(newcomer)).json;
+  await alex.refused("EMAIL_TAKEN", "POST", "/api/admin", newcomer);
+  const colleague = new Person("New organizer");
+  const { role: newRole } = (await colleague.do("POST", "/api/auth/login", { email: login.email, password: login.password })).json;
+  check("the new account is an organizer", newRole === "admin", newRole);
+  await colleague.page("/admin?tab=people");
+
   step("People get removed from the website");
   const removed = ["voter", "judge", "admin"];
   const gone = await Promise.all(removed.map((role) => signUp(`Removed ${role}`, codes[role], 460)));

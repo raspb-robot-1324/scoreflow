@@ -8,6 +8,7 @@ import type { Role } from "@/lib/types";
 import { Confirm } from "../ui/confirm";
 import { CopyButton } from "../ui/copy-button";
 import { Window } from "../ui/window";
+import { AddOrganizer } from "./add-organizer";
 import { Row } from "./row";
 import { useAdmin } from "./use-admin";
 
@@ -46,6 +47,7 @@ export function PeoplePanel({ people, me }: { people: AdminPerson[]; me: string 
 
   return (
     <Window title={t("admin.people")}>
+      <AddOrganizer />
       <input
         type="search"
         className="field"

@@ -6,6 +6,7 @@ import {
   describe,
   expect,
   it,
+  vi,
 } from "vitest";
 import { buildResults, prizeWinner } from "../../scoring";
 import { setStoreForTests, type Store } from "../../store";

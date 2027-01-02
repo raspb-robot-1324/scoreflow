@@ -6,8 +6,8 @@
 --    that exists today counts as started, so nothing changes for it.
 -- 3. Each team draws one of the themes organizers wrote, and may draw again once.
 --
--- ORDER: run this first, then deploy the app. It only adds things, so the app
--- that is online keeps working in between. Safe to run twice.
+-- Best run before deploying the app, but either order works: it only adds things,
+-- and until it runs the app leaves out the Teams phase and the draw. Safe to run twice.
 -- Leaves the check-in app's tables (checkin_*) alone.
 -- To undo: supabase/rollback/20270102000000_teams_and_themes.sql
 

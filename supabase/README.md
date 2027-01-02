@@ -9,8 +9,9 @@ Project `brebeufhx-judging`, shared with the Check-In app (`checkin_*` tables).
   team's role, code and prize. Run it once, before or after deploying: the new code
   appears in the Codes tab when both are done. It keeps every existing code.
 - `migrations/20270102000000_teams_and_themes.sql`: adds the Teams phase, team names
-  and the theme draw. Run it once, **before** deploying the app. Existing teams and
-  projects keep working, and so does the version already online.
+  and the theme draw. Run it once, before the event, ideally before deploying the app.
+  Until then, the app works without the Teams phase and the draw. Existing teams and
+  projects keep working.
 - `rollback/`: undoes the migration of the same name.
 
 `src/lib/store/testing/live-schema.sql` is a copy of the live structure from

@@ -706,6 +706,7 @@ export const fr: Record<keyof typeof en, string> = {
   "error.OWN_ACCOUNT": "Tu ne peux pas te retirer toi-même. Demande à quelqu'un d'autre de l'organisation.",
   "error.NO_JUDGES": "Aucun juge ne s'est inscrit.",
   "error.TIMER_NEEDS_MIGRATION": "La minuterie demande la mise à jour de la base de données. Voir supabase/README.md.",
+  "error.TEAMS_NEED_MIGRATION": "Les équipes et les thèmes demandent la mise à jour de la base de données. Voir supabase/README.md.",
   "error.IMAGE_TYPE": "Impossible d'ouvrir ce fichier. Utilise une photo JPG, PNG ou WebP.",
   "error.IMAGE_TOO_LARGE": "Cette photo est trop lourde.",
   "error.IMAGE_LIMIT": "Tu as déjà 6 photos.",

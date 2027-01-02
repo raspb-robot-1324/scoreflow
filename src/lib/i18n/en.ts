@@ -705,6 +705,7 @@ export const en = {
   "error.OWN_ACCOUNT": "You can't remove yourself. Ask another organizer.",
   "error.NO_JUDGES": "No judge has signed up yet.",
   "error.TIMER_NEEDS_MIGRATION": "The timer needs the database update. See supabase/README.md.",
+  "error.TEAMS_NEED_MIGRATION": "Teams and themes need the database update. See supabase/README.md.",
   "error.IMAGE_TYPE": "We can't open this file. Use a JPG, PNG or WebP photo.",
   "error.IMAGE_TOO_LARGE": "This photo is too big.",
   "error.IMAGE_LIMIT": "You already have 6 photos.",

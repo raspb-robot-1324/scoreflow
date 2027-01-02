@@ -213,6 +213,14 @@ const toDraw = (row: Row): TeamDraw => ({
   drawnAt: text(row.drawn_at),
 });
 
+const noTable = (error: PostgrestError | null) =>
+  error?.code === "PGRST205" || error?.code === "42P01";
+const noColumn = (error: PostgrestError | null, ...names: string[]) =>
+  (error?.code === "PGRST204" || error?.code === "42703") &&
+  names.some((name) => error.message.includes(name));
+/** Until the teams migration runs, a team and its project are created together. */
+const noTeamsYet = (error: PostgrestError | null) => noColumn(error, "team_name", "started");
+
 /**
  * Saves an event, leaving out the entrepreneurship code if the database doesn't
  * have it yet: until the prize migration runs, everything else must still work.
@@ -223,10 +231,7 @@ async function writeEvent<T extends { error: PostgrestError | null }>(
 ): Promise<T> {
   const result = await write(row);
   const { entrepreneur_join_code: code, ...rest } = row;
-  const missing =
-    code !== undefined &&
-    (result.error?.code === "PGRST204" || result.error?.code === "42703") &&
-    result.error.message.includes("entrepreneur_join_code");
+  const missing = code !== undefined && noColumn(result.error, "entrepreneur_join_code");
   return missing ? write(rest) : result;
 }
 
@@ -242,11 +247,12 @@ function toAppError(error: PostgrestError, context: string): Error {
   if (error.code === "23505" && error.message.includes("booth")) {
     return new AppError("BOOTH_TAKEN");
   }
+  if (noColumn(error, "phase_ends_at")) return new AppError("TIMER_NEEDS_MIGRATION");
   if (
-    (error.code === "PGRST204" || error.code === "42703") &&
-    error.message.includes("phase_ends_at")
+    noColumn(error, "themes") ||
+    (error.code === "22P02" && error.message.includes("event_phase"))
   ) {
-    return new AppError("TIMER_NEEDS_MIGRATION");
+    return new AppError("TEAMS_NEED_MIGRATION");
   }
   console.error(`[store] ${context}: ${error.code} ${error.message}`);
   return new AppError("UNAVAILABLE");
@@ -304,6 +310,8 @@ export function createSupabaseStore(
       let query = sb.from(table).select("*").in(column, values);
       for (const key of orderBy) query = query.order(key);
       const { data, error } = await query.range(from, from + pageSize - 1);
+      // No table before the teams migration: nobody has drawn anything.
+      if (table === "team_draws" && noTable(error)) return [];
       if (error) throw toAppError(error, context);
       rows.push(...(data as Row[]).map(map));
       if (data.length < pageSize) return rows;
@@ -331,8 +339,16 @@ export function createSupabaseStore(
   /** What judges and the entrepreneurship team did with this project. */
   async function removeVerdicts(id: string) {
     for (const table of ["judge_scores", "judge_assignments", "prize_picks"]) {
-      await run("removeVerdicts", sb.from(table).delete().eq("project_id", id));
+      const { error } = await sb.from(table).delete().eq("project_id", id);
+      if (error && !noTable(error)) throw toAppError(error, "removeVerdicts");
     }
+  }
+
+  async function deleteTeam(id: string) {
+    await run("deleteTeam", sb.from("profiles").update({ project_id: null }).eq("project_id", id));
+    await removeVerdicts(id);
+    await run("deleteTeam", sb.from("projects").delete().eq("id", id));
+    await removePhotos(id);
   }
 
   return {
@@ -351,6 +367,9 @@ export function createSupabaseStore(
     insertEvent(event) {
       const row = toRow<EventConfig>(event, EVENT_COLUMNS);
       if (!row.phase_ends_at) delete row.phase_ends_at;
+      // The database's own defaults, and it may not have these columns yet.
+      if (event.themes.length === 0) delete row.themes;
+      if (!event.themesReleased) delete row.themes_released;
       return run("insertEvent", writeEvent(row, (r) => sb.from("events").insert(r)));
     },
     updateEvent(id, patch: EventPatch) {
@@ -491,28 +510,28 @@ export function createSupabaseStore(
           .maybeSingle(),
         toProject,
       ),
-    insertTeam: (project) =>
-      run(
+    async insertTeam(project) {
+      const { team_name, started, ...rest } = toRow<ProjectRow>(project, PROJECT_COLUMNS);
+      // Only the creator: who is on the team is in profiles.project_id.
+      const row = { ...rest, member_ids: project.ownerId ? [project.ownerId] : [] };
+      const { error } = await sb.from("projects").insert({ ...row, team_name, started });
+      if (!error) return;
+      if (!noTeamsYet(error)) throw toAppError(error, "insertTeam");
+      await run(
         "insertTeam",
-        sb.from("projects").insert({
-          ...toRow<ProjectRow>(project, PROJECT_COLUMNS),
-          // Only the creator: who is on the team is in profiles.project_id.
-          member_ids: project.ownerId ? [project.ownerId] : [],
-        }),
-      ),
-    async startProject(teamId, name) {
-      const started = await one(
-        "startProject",
-        sb
-          .from("projects")
-          .update({ started: true, name, updated_at: now() })
-          .eq("id", teamId)
-          .eq("started", false)
-          .select("*")
-          .maybeSingle(),
-        toProject,
+        sb.from("projects").insert({ ...row, name: project.name || teamNameOf(project) }),
       );
-      return started !== null;
+    },
+    async startProject(teamId, name) {
+      const { data, error } = await sb
+        .from("projects")
+        .update({ started: true, name, updated_at: now() })
+        .eq("id", teamId)
+        .eq("started", false)
+        .select("*")
+        .maybeSingle();
+      if (error && !noTeamsYet(error)) throw toAppError(error, "startProject");
+      return data !== null;
     },
     updateProject(id, patch: ProjectPatch, options) {
       const row: Row = {
@@ -530,29 +549,28 @@ export function createSupabaseStore(
       const team = await getTeam(id);
       if (!team) return;
       const blank = { teamName: teamNameOf(team), ...blankProject(now(team.updatedAt)) };
-      await run(
-        "clearProject",
-        sb
-          .from("projects")
-          .update({ ...toRow<ProjectRow>(blank, PROJECT_COLUMNS), image_url: null })
-          .eq("id", id),
-      );
+      const { error } = await sb
+        .from("projects")
+        .update({ ...toRow<ProjectRow>(blank, PROJECT_COLUMNS), image_url: null })
+        .eq("id", id);
+      if (noTeamsYet(error)) return deleteTeam(id);
+      if (error) throw toAppError(error, "clearProject");
       await removeVerdicts(id);
       // Photos last, so no page ever points at a missing one.
       await removePhotos(id);
     },
-    async deleteTeam(id) {
-      await run(
-        "deleteTeam",
-        sb.from("profiles").update({ project_id: null }).eq("project_id", id),
-      );
-      await removeVerdicts(id);
-      await run("deleteTeam", sb.from("projects").delete().eq("id", id));
-      await removePhotos(id);
-    },
+    deleteTeam,
 
-    getDraw: (teamId) =>
-      one("getDraw", sb.from("team_draws").select("*").eq("project_id", teamId).maybeSingle(), toDraw),
+    async getDraw(teamId) {
+      const { data, error } = await sb
+        .from("team_draws")
+        .select("*")
+        .eq("project_id", teamId)
+        .maybeSingle();
+      if (noTable(error)) return null;
+      if (error) throw toAppError(error, "getDraw");
+      return data ? toDraw(data) : null;
+    },
     // The database picks the theme in bhx_draw(), one team at a time: pressing
     // twice, or two teammates pressing together, can't give a second draw.
     drawTheme: (eventId, teamId, userId) =>
@@ -658,7 +676,7 @@ export function createSupabaseStore(
         .eq("event_id", eventId)
         .maybeSingle();
       // No table before the prize migration: nobody has chosen anything.
-      if (error?.code === "PGRST205" || error?.code === "42P01") return null;
+      if (noTable(error)) return null;
       if (error) throw toAppError(error, "getPrizePick");
       return data ? toPrizePick(data) : null;
     },
@@ -702,7 +720,7 @@ export function createSupabaseStore(
         projects,
         teams,
         draws: draws.filter((draw) => draw.teamId),
-        peerBallots, 
+        peerBallots,
         assignments,
         judgeScores,
         prizePick,

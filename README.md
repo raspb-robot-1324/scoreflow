@@ -39,8 +39,8 @@ main admin's email: without it, nobody can manage organizers in the app.
 
 1. Run any new file from `supabase/migrations/` (see
    [supabase/README.md](./supabase/README.md)).
-2. Then deploy the app. In that order: this version needs every migration, and the
-   version before it keeps working on the new database.
+2. Then deploy the app. Until the migration has run, the app works without the
+   Teams phase and the theme draw.
 
 ## Running the event
 

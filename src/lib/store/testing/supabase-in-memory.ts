@@ -10,6 +10,7 @@ const LIVE_SCHEMA = path.join(__dirname, "live-schema.sql");
 export const MIGRATIONS = [
   "20261226000000_event_hardening.sql",
   "20261227000000_entrepreneurship_prize.sql",
+  "20270102000000_teams_and_themes.sql",
 ].map((name) => path.join(process.cwd(), "supabase/migrations", name));
 
 const readSql = (file: string) => readFileSync(file, "utf8");

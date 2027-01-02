@@ -10,12 +10,14 @@ import { getMainAdminEmail } from "../env";
 import { AppError } from "../errors";
 import { defaultRubric } from "../scoring";
 import { getStore } from "../store";
+import { MIN_THEMES } from "../themes";
 import type {
   EventConfig,
   EventPhase,
   Project,
   Role,
   RubricCriterion,
+  Theme,
   User,
 } from "../types";
 
@@ -65,6 +67,8 @@ export async function createEvent(
     peerVoteLimit: 3,
     peerVotePoints: 1,
     rubric: defaultRubric(),
+    themes: [],
+    themesReleased: false,
     ownerId: organizer.id,
     createdAt: now,
     updatedAt: now,
@@ -252,9 +256,55 @@ export async function setAiFlag(projectId: string, flagged: boolean, note = "") 
   });
 }
 
+/** The team stays and can start another project, unless nobody is on it. */
 export async function deleteProject(projectId: string) {
   await requireProject(projectId);
-  await (await getStore()).deleteProject(projectId);
+  const store = await getStore();
+  const members = await store.listMembers([projectId]);
+  if (members.length > 0) await store.clearProject(projectId);
+  else await store.deleteTeam(projectId);
+}
+
+/** With its project, if it has one. Its members can join another team. */
+export async function deleteTeam(teamId: string) {
+  await (await getStore()).deleteTeam(teamId);
+}
+
+/**
+ * A theme a team has drawn can be reworded but not removed. Changing the list
+ * under a draw that is open must leave enough to draw from.
+ */
+export async function setThemes(eventId: string, themes: Theme[]) {
+  const store = await getStore();
+  const snapshot = await store.getSnapshot(eventId);
+  if (!snapshot) throw new AppError("EVENT_NOT_FOUND");
+  const next = themes.map((theme) => ({
+    ...theme,
+    id: theme.id || `theme-${randomUUID().slice(0, 8)}`,
+  }));
+  const kept = new Set(next.map((theme) => theme.id));
+  const lost = snapshot.draws.find((draw) => !kept.has(draw.themeId));
+  if (lost) {
+    const theme = snapshot.event.themes.find(({ id }) => id === lost.themeId);
+    if (theme) throw new AppError("THEME_DRAWN", { name: `${theme.nameFr} / ${theme.nameEn}` });
+  }
+  if (snapshot.event.themesReleased && next.length < MIN_THEMES) {
+    throw new AppError("THEMES_TOO_FEW", { min: MIN_THEMES });
+  }
+  await store.updateEvent(eventId, { themes: next });
+}
+
+/** The button: every team's draw unlocks. Taking it back pauses the draw. */
+export async function releaseThemes(eventId: string, released: boolean) {
+  const event = await requireEvent(eventId);
+  if (released && event.themes.length < MIN_THEMES) {
+    throw new AppError("THEMES_TOO_FEW", { min: MIN_THEMES });
+  }
+  await (await getStore()).updateEvent(eventId, { themesReleased: released });
+}
+
+export async function clearDraw(teamId: string) {
+  await (await getStore()).clearDraw(teamId);
 }
 
 /**

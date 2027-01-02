@@ -12,7 +12,7 @@ import { PixelIcon } from "../ui/pixel-icon";
 import { Window } from "../ui/window";
 import { useAdmin } from "./use-admin";
 
-const TIMED = new Set<EventPhase>(["submission", "voting", "judging"]);
+const TIMED = new Set<EventPhase>(["teams", "submission", "voting", "judging"]);
 
 /** For <input type="datetime-local">, in this computer's time zone. */
 function toLocalInput(date: Date): string {
@@ -32,6 +32,7 @@ export function NowPanel({
   const { t } = useI18n();
   const at = PHASES.indexOf(phase);
   const numbers = [
+    { label: t("now.teams"), value: String(now.teams) },
     { label: t("now.projects"), value: String(now.projects) },
     { label: t("now.ballots"), value: `${now.ballots}/${now.voters}` },
     { label: t("now.scores"), value: `${now.scoresDone}/${now.scoresExpected}` },
@@ -74,7 +75,7 @@ export function NowPanel({
       <div className="grid gap-6">
         {TIMED.has(phase) && <TimerWindow endsAt={phaseEndsAt} />}
         <Window title={t("now.numbers")}>
-          <dl className="grid grid-cols-3 gap-2">
+          <dl className="grid grid-cols-2 gap-2">
             {numbers.map(({ label, value }) => (
               <div key={label} className="sheet flex flex-col-reverse justify-end px-3 pb-2.5 pt-3">
                 <dt className="text-[15px] leading-tight">{label}</dt>
@@ -105,6 +106,8 @@ export function NowPanel({
 const WHERE = {
   noProjects: null,
   withoutTeam: "people",
+  withoutTheme: "teams",
+  withoutProject: "teams",
   incomplete: "projects",
   withoutBooth: "projects",
   withoutJudge: "judges",

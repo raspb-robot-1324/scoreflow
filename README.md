@@ -1,6 +1,6 @@
 # BrébeufHx 10.0: projects, voting and judging
 
-Teams write their project page here, the public votes for its favourites, and
+Teams form and draw their theme here, then write their project page. The public votes for its favourites, and
 judges score at the tables. Everything is in English and French.
 
 Next.js 16, Supabase (accounts, database, photos), Vercel.
@@ -37,10 +37,10 @@ main admin's email: without it, nobody can manage organizers in the app.
 
 ## Put a new version online
 
-1. Deploy the app.
-2. Then run any new file from `supabase/migrations/` (see
-   [supabase/README.md](./supabase/README.md)). In that order: the first version
-   of this app can't work with the new database rules.
+1. Run any new file from `supabase/migrations/` (see
+   [supabase/README.md](./supabase/README.md)).
+2. Then deploy the app. Until the migration has run, the app works without the
+   Teams phase and the theme draw.
 
 ## Running the event
 
@@ -48,16 +48,22 @@ Everything is in the control panel (`/admin`).
 
 1. **Codes**: share one per group. Presenters, public, judges, the
    entrepreneurship team and organizers each have their own, and the code decides what someone can do.
-2. **Now**: open submissions when hacking starts. The timer is only shown to
+2. **Teams**: type the themes, in French and English. Nobody else can see them yet.
+3. **Now**: open the Teams phase. Everyone makes a team or joins one, solo included.
+4. **Teams**: press "Release the themes" when you announce them. The draw unlocks on
+   every team's page within about ten seconds. Each team draws one, and can draw
+   again once. "Give a new draw" is there for exceptions.
+5. **Now**: open submissions when hacking starts, so teams can create their project.
+   Late teams can still form and draw. The timer is only shown to
    people; nothing closes until an organizer moves to the next phase.
-3. **Projects**: number the tables, then print the signs.
-4. **Judges**: share out the projects.
-5. **Now**: open voting. This locks the project pages. Judges can score from
+6. **Projects**: number the tables, then print the signs.
+7. **Judges**: share out the projects.
+8. **Now**: open voting. This locks the project pages. Judges can score from
    here until the event closes.
-6. The entrepreneurship team chooses its winner on its own page, from the opening
+9. The entrepreneurship team chooses its winner on its own page, from the opening
    of voting until the event closes. The choice shows up in the results.
-7. **Now**: move to judging to end the vote, and close the event when judges
-   are done. Results are only ever visible to judges and organizers.
+10. **Now**: move to judging to end the vote, and close the event when judges
+    are done. Results are only ever visible to judges and organizers.
 
 Someone used the wrong code, or forgot their password? **People** fixes both. It is
 also where the main admin (`ORGANIZER_EMAIL`) creates accounts for the other

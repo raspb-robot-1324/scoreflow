@@ -7,6 +7,7 @@ import { primaryEvent, publicEvent } from "./events";
 import {
   canBrowseProjects,
   canEditSubmissions,
+  canFormTeams,
   canPickPrize,
   canScore,
   canSeeResults,
@@ -69,10 +70,12 @@ describe("who can do what, when", () => {
     expect(allowed(canEditSubmissions, "admin")).toEqual(PHASES);
     expect(allowed(canBrowseProjects, "judge")).toEqual([
       "draft",
+      "teams",
       "submission",
       "voting",
       "judging",
     ]);
+    expect(PHASES.filter(canFormTeams)).toEqual(["teams", "submission"]);
     expect(PHASES.filter((phase) => canBrowseProjects(phase, null))).toEqual([
       "submission",
       "voting",
@@ -102,6 +105,8 @@ describe("results", () => {
     peerBallots: [],
     assignments: [],
     judgeScores: [],
+    teams: [],
+    draws: [],
     prizePick: null,
     ...overrides,
   });
@@ -389,6 +394,12 @@ describe("what leaves the server", () => {
   });
   it("never publishes an event's codes", () => {
     const event = eventFixture();
+    const themes = ["a", "b"].map((id) => ({ id, nameFr: "SECRET", nameEn: "SECRET", textFr: "", textEn: "" }));
+    for (const themesReleased of [false, true]) {
+      const view = publicEvent({ ...event, themes, themesReleased });
+      expect(view.themes).toBe(themesReleased ? "open" : "soon");
+      expect(JSON.stringify(view)).not.toContain("SECRET");
+    }
     expect(JSON.stringify(publicEvent(event))).not.toMatch(
       /HACK-|VOTE-|JUDGE-|ORG-/,
     );
@@ -470,9 +481,12 @@ it("lists what a write-up still needs", () => {
 
 describe("organizer checklist", () => {
   const seed = createSeedData();
-  const snapshot = { ...seed, event: seed.events[0], prizePick: null };
+  const snapshot = { ...seed, event: seed.events[0], teams: seed.projects, draws: [], prizePick: null };
   it("counts what's done and what's missing", () => {
     expect(tally(snapshot)).toEqual({
+      teams: 9,
+      withoutProject: 0,
+      withoutTheme: 9,
       projects: 9,
       presenters: 23,
       withoutTeam: 0,
@@ -490,6 +504,7 @@ describe("organizer checklist", () => {
   it("warns only about what matters for the next phase", () => {
     const now = tally(snapshot);
     expect(warningsFor("voting", now).map((w) => w.id)).toEqual(["incomplete", "withoutBooth"]);
+    expect(warningsFor("submission", now)).toEqual([{ id: "withoutTheme", count: 9 }]);
     expect(warningsFor("closed", now)).toEqual([
       { id: "missingScores", count: 11 },
       { id: "missingBallots", count: 1 },

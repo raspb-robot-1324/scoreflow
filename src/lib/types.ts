@@ -2,6 +2,7 @@ export type Role = "unassigned" | "participant" | "voter" | "judge" | "entrepren
 
 export type EventPhase =
   | "draft"
+  | "teams"
   | "submission"
   | "voting"
   | "judging"
@@ -9,6 +10,7 @@ export type EventPhase =
 
 export const PHASES: EventPhase[] = [
   "draft",
+  "teams",
   "submission",
   "voting",
   "judging",
@@ -55,14 +57,21 @@ export interface User {
   role: Role;
   /** Event this person joined (presenters, voters, judges). */
   eventId?: string;
-  /** Presenter-only. This is the single source of truth for team membership. */
+  /** Presenter-only: their team, whether or not it has started its project. */
   projectId?: string;
 }
 
+/**
+ * A team and its project, in one row. The team comes first: until `started`,
+ * there is no project, and only the functions named after teams return it.
+ */
 export interface Project {
   id: string;
   eventId: string;
-  /** Who created it. See `ownerOf`: they may have left the team since. */
+  /** Empty on projects from before teams had their own name. See `teamNameOf`. */
+  teamName: string;
+  started: boolean;
+  /** Who created the team. See `ownerOf`: they may have left the team since. */
   ownerId?: string;
   name: string;
   tagline: string;
@@ -118,6 +127,38 @@ export interface PrizePick {
   pickedAt: string;
 }
 
+/** What a team's project has to follow. Organizers write them. */
+export interface Theme {
+  id: string;
+  nameFr: string;
+  nameEn: string;
+  /** One line of explanation. Optional. */
+  textFr: string;
+  textEn: string;
+}
+
+/** The theme a team drew. */
+export interface TeamDraw {
+  teamId: string;
+  themeId: string;
+  /** What they had before drawing again. */
+  previousId?: string;
+  /** 1, or 2 once they've drawn again. */
+  draws: number;
+  /** A teammate had already drawn with another team: they brought that theme along. */
+  carried: boolean;
+  /** Who pressed the button last. */
+  drawnBy?: string;
+  drawnAt: string;
+}
+
+/**
+ * - off: no themes, so nothing is shown
+ * - soon: themes are ready, but not released
+ * - open: teams can draw
+ */
+export type ThemesStatus = "off" | "soon" | "open";
+
 export interface JudgeAssignment {
   judgeId: string;
   projectId: string;
@@ -150,17 +191,22 @@ export interface EventConfig {
   /** What the last place on a ballot is worth. Each place above adds as much again. */
   peerVotePoints: number;
   rubric: RubricCriterion[];
+  /** Secret until a team draws one. */
+  themes: Theme[];
+  /** The organizers' button. Nobody can draw before it. */
+  themesReleased: boolean;
   ownerId: string;
   createdAt: string;
   updatedAt: string;
 }
 
-/** What anyone, signed in or not, may know about an event. Never add codes here. */
+/** What anyone, signed in or not, may know about an event. Never add codes or themes here. */
 export interface PublicEvent {
   id: string;
   name: string;
   phase: EventPhase;
   phaseEndsAt?: string;
+  themes: ThemesStatus;
   /** Lets open pages ignore an answer older than what they already show. */
   updatedAt: string;
 }
@@ -169,7 +215,11 @@ export interface PublicEvent {
 export interface EventSnapshot {
   event: EventConfig;
   users: User[];
+  /** Teams with a project. */
   projects: Project[];
+  /** Every team, with or without one. */
+  teams: Project[];
+  draws: TeamDraw[];
   peerBallots: PeerBallot[];
   assignments: JudgeAssignment[];
   judgeScores: JudgeScore[];

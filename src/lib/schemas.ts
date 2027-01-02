@@ -48,7 +48,8 @@ export const codeSchema = z.object({ code });
 export const teamSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("create"), name: required(80) }),
   z.object({ action: z.literal("join"), code }),
-  z.object({ action: z.literal("leave") }),
+  z.object({ action: z.literal("leave"), alone: z.boolean() }),
+  z.object({ action: z.literal("project"), name: required(80) }),
   z.object({ action: z.literal("delete"), projectId: id, teamSize: z.number().int() }),
 ]);
 
@@ -79,6 +80,7 @@ export const imageActionSchema = z.object({
 });
 
 export const ballotSchema = z.object({ projectIds: z.array(id).max(50) });
+export const drawSchema = z.object({ again: z.boolean() });
 export const prizeSchema = z.object({ projectId: id });
 export const scoreSchema = z.object({
   projectId: id,
@@ -96,6 +98,14 @@ const criterion = z.object({
   description: line(300),
   maxScore: z.number().int().min(1).max(100),
   weight: z.number().positive().max(100),
+});
+
+const theme = z.object({
+  id: z.string().max(60),
+  nameFr: required(60),
+  nameEn: required(60),
+  textFr: line(200),
+  textEn: line(200),
 });
 
 export const adminSchema = z.discriminatedUnion("action", [
@@ -118,6 +128,10 @@ export const adminSchema = z.discriminatedUnion("action", [
     rubric: z.array(criterion).min(1).max(20),
     evenWithScores: z.boolean().optional(),
   }),
+  z.object({ action: z.literal("setThemes"), themes: z.array(theme).max(20) }),
+  z.object({ action: z.literal("releaseThemes"), released: z.boolean() }),
+  z.object({ action: z.literal("clearDraw"), teamId: id }),
+  z.object({ action: z.literal("deleteTeam"), teamId: id }),
   z.object({ action: z.literal("assignJudge"), judgeId: id, projectId: id }),
   z.object({ action: z.literal("unassignJudge"), judgeId: id, projectId: id }),
   z.object({

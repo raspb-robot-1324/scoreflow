@@ -7,7 +7,7 @@ const read = (file: string) => ({
   migration: readFileSync(file, "utf8"),
   rollback: readFileSync(file.replace("migrations", "rollback"), "utf8"),
 });
-const [{ migration, rollback }, prize] = MIGRATIONS.map(read);
+const [{ migration, rollback }, prize, teams] = MIGRATIONS.map(read);
 
 const uuid = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -208,5 +208,70 @@ describe("entrepreneurship prize migration", () => {
     expect(rows).toEqual([{ role: "unassigned", event_id: null }]);
     await db.exec(prize.migration);
     expect(new Set(await codes()).size).toBe(2);
+  });
+});
+
+describe("teams and themes migration", () => {
+  let db: PGlite;
+  const rows = async (sql: string) => (await db.query(sql)).rows;
+  const everything = async () =>
+    Promise.all(
+      ["profiles", "projects", "peer_ballots", "judge_assignments", "judge_scores", "prize_picks", "events"].map(
+        (table) => rows(`select to_jsonb(t) - 'started' - 'team_name' - 'themes' - 'themes_released' as row from ${table} t order by 1::text`),
+      ),
+    );
+
+  beforeAll(async () => {
+    db = await createDatabase({ migrations: 2 });
+    await db.exec(DATA);
+    await db.exec(`
+      update profiles set project_id = 'p1' where id in ('${uuid(1)}', '${uuid(2)}');
+      update events set phase = 'voting';
+      insert into peer_ballots (voter_id, event_id, project_ids) values ('${uuid(7)}', 'e', '{p1,p2}');
+      insert into judge_assignments values ('${uuid(8)}', 'p1');
+      insert into judge_scores (judge_id, project_id, scores) values ('${uuid(8)}', 'p1', '{"impact": 9}');`);
+  });
+
+  it("changes nothing that exists, even when run twice", async () => {
+    const before = await everything();
+    await db.exec(teams.migration);
+    await db.exec(teams.migration);
+    expect(await everything()).toEqual(before);
+    expect(await rows("select distinct started, team_name from projects")).toEqual([{ started: true, team_name: "" }]);
+    expect(await rows("select themes, themes_released from events")).toEqual([{ themes: [], themes_released: false }]);
+  });
+
+  it("puts the new phase before submissions", async () => {
+    expect(await rows("select unnest(enum_range(null::event_phase))::text phase")).toEqual(
+      ["draft", "teams", "submission", "voting", "judging", "closed"].map((phase) => ({ phase })),
+    );
+  });
+
+  it("still accepts what the version of the app that is online writes", async () => {
+    await db.exec(`update events set phase = 'submission';
+      insert into projects (id, event_id, name, join_code) values ('old', 'e', 'Old app', 'T9');
+      update profiles set project_id = 'old' where id = '${uuid(3)}'`);
+    expect(await rows("select started from projects where id = 'old'")).toEqual([{ started: true }]);
+  });
+
+  it("shuts out the public key and signed-in browsers", async () => {
+    for (const role of ["anon", "authenticated"]) {
+      for (const table of ["team_draws", "draw_people", "events"]) {
+        await db.exec(`set role ${role}`);
+        await expect(db.query(`select * from ${table}`)).rejects.toThrow(/permission denied/);
+        await db.exec("reset role");
+      }
+    }
+  });
+
+  it("can be rolled back and reapplied", async () => {
+    await db.exec(`insert into projects (id, event_id, name, join_code, started) values ('bare', 'e', '', 'T8', false);
+      update events set phase = 'teams'`);
+    await db.exec(teams.rollback);
+    expect(await rows("select phase::text from events")).toEqual([{ phase: "draft" }]);
+    expect(await rows("select id from projects order by id")).toEqual([{ id: "old" }, { id: "p1" }, { id: "p2" }]);
+    await db.exec(teams.rollback);
+    await db.exec(teams.migration);
+    expect(await rows("select count(*)::int n from projects where started")).toEqual([{ n: 3 }]);
   });
 });

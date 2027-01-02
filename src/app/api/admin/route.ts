@@ -27,6 +27,11 @@ export const POST = route(async (request) => {
     if (project?.eventId !== eventId) throw new AppError("PROJECT_NOT_FOUND");
   }
 
+  if ("teamId" in body) {
+    const team = await store.getTeam(body.teamId);
+    if (team?.eventId !== eventId) throw new AppError("PROJECT_NOT_FOUND");
+  }
+
   switch (body.action) {
     case "updateEvent":
       return organizer.updateEventDetails(eventId, body);
@@ -38,6 +43,14 @@ export const POST = route(async (request) => {
       return organizer.setTimer(eventId, body.endsAt);
     case "setRubric":
       return organizer.setRubric(eventId, body.rubric, body);
+    case "setThemes":
+      return organizer.setThemes(eventId, body.themes);
+    case "releaseThemes":
+      return organizer.releaseThemes(eventId, body.released);
+    case "clearDraw":
+      return organizer.clearDraw(body.teamId);
+    case "deleteTeam":
+      return organizer.deleteTeam(body.teamId);
     case "assignJudge":
       return organizer.assignJudge(body.judgeId, body.projectId);
     case "unassignJudge":

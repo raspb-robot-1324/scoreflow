@@ -1,14 +1,16 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import { ThemeNote } from "@/components/draw/theme-note";
 import { ScoreSheet } from "@/components/judging/score-sheet";
 import { StaffPanel } from "@/components/projects/staff-panel";
 import { Page } from "@/components/shell/page";
 import { PixelIcon } from "@/components/ui/pixel-icon";
 import { Window } from "@/components/ui/window";
-import { getTranslator } from "@/lib/i18n/server";
+import { getLocale, getTranslator } from "@/lib/i18n/server";
 import { loadRoute, nextStop } from "@/lib/judge-route";
 import { canScore } from "@/lib/phase-access";
+import { loadDraw } from "@/lib/services/draw";
 import { getStore } from "@/lib/store";
 import { requireViewer } from "@/lib/viewer";
 import { moderation, teamNames } from "@/lib/views";
@@ -30,10 +32,11 @@ export default async function ScorePage({ params }: { params: Promise<{ id: stri
     redirect(`/projects/${id}`);
   }
 
-  const [t, scores, members] = await Promise.all([
+  const [t, scores, members, draw] = await Promise.all([
     getTranslator(),
     store.listScoresByJudge(user.id),
     store.listMembers([id]),
+    loadDraw(event, id),
   ]);
   const own = scores.find((score) => score.projectId === id);
   const links = [
@@ -68,6 +71,7 @@ export default async function ScorePage({ params }: { params: Promise<{ id: stri
               ))}
             </div>
           </div>
+          {draw && <ThemeNote draw={draw} label={t("draw.theirs")} locale={await getLocale()} className="mb-7" />}
           <ScoreSheet
             key={id}
             judgeId={user.id}

@@ -6,6 +6,7 @@ import { Window } from "@/components/ui/window";
 import { BallotDesk } from "@/components/voting/ballot-desk";
 import { compareBooths } from "@/lib/assign";
 import { getTranslator } from "@/lib/i18n/server";
+import { canBrowseProjects } from "@/lib/phase-access";
 import { placePoints, rankedPicks, requiredPicks } from "@/lib/scoring";
 import { getStore } from "@/lib/store";
 import { requireViewer } from "@/lib/viewer";
@@ -44,7 +45,7 @@ export default async function VotePage() {
               ))}
             </ol>
           )}
-          {event && event.phase !== "draft" && (
+          {canBrowseProjects(event?.phase, user) && (
             <Link href="/projects" className="btn btn-alt mt-5">
               {t("home.browse")}
             </Link>

@@ -7,12 +7,14 @@ import type {
   PrizePick,
   Project,
   ProjectChecks,
+  TeamDraw,
+  Theme,
   User,
 } from "./types";
 
 /** The local store's file. Bump `version` to make old files start over. */
 export interface LocalData {
-  version: 3;
+  version: 4;
   events: EventConfig[];
   users: User[];
   projects: Project[];
@@ -20,6 +22,10 @@ export interface LocalData {
   assignments: EventSnapshot["assignments"];
   judgeScores: EventSnapshot["judgeScores"];
   prizePicks: PrizePick[];
+  /** `teamId` is empty once the team is deleted. */
+  draws: (TeamDraw & { id: string; eventId: string })[];
+  /** User id to the last draw they were part of. */
+  drawPeople: Record<string, string>;
   /** User id to salted hash. */
   passwords: Record<string, string>;
 }
@@ -210,6 +216,20 @@ const TEAMS: SeedTeam[] = [
   },
 ];
 
+/** Only to try the draw. Organizers write the event's themes in the control panel. */
+const EXAMPLE_THEMES: Theme[] = [
+  ["Deux couleurs, pas une de plus", "Two colours, not one more", "Le noir et le blanc comptent.", "Black and white count."],
+  ["Sans un seul mot à l'écran", "Not a single word on screen", "Pictogrammes, formes et sons seulement.", "Icons, shapes and sounds only."],
+  ["Tout se passe au clavier", "Keyboard only", "", ""],
+  ["Comme en 1995", "Like it's 1995", "Le style, pas la vitesse.", "The style, not the speed."],
+].map(([nameFr, nameEn, textFr, textEn], index) => ({
+  id: `example-${index + 1}`,
+  nameFr,
+  nameEn,
+  textFr,
+  textEn,
+}));
+
 export function createSeedData(): LocalData {
   const now = Date.now();
   const ago = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
@@ -248,6 +268,8 @@ export function createSeedData(): LocalData {
     return {
       id,
       eventId: EVENT_ID,
+      teamName: "",
+      started: true,
       ownerId: members.length > 0 ? `team${index + 1}-1` : undefined,
       tagline: "",
       description: "",
@@ -289,6 +311,8 @@ export function createSeedData(): LocalData {
     peerVoteLimit: 3,
     peerVotePoints: 1,
     rubric: defaultRubric(),
+    themes: EXAMPLE_THEMES,
+    themesReleased: false,
     ownerId: "alex",
     createdAt: ago(3000),
     updatedAt: ago(3000),
@@ -313,7 +337,7 @@ export function createSeedData(): LocalData {
   });
 
   return {
-    version: 3,
+    version: 4,
     events: [event],
     users,
     projects,
@@ -340,6 +364,8 @@ export function createSeedData(): LocalData {
       score("sam", 7, [8, 8, 9, 7, 7]),
     ],
     prizePicks: [],
+    draws: [],
+    drawPeople: {},
     passwords: {},
   };
 }

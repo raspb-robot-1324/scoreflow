@@ -7,7 +7,7 @@ import { Page } from "@/components/shell/page";
 import { Window } from "@/components/ui/window";
 import { compareBooths } from "@/lib/assign";
 import { getTranslator } from "@/lib/i18n/server";
-import { canPickPrize } from "@/lib/phase-access";
+import { canBrowseProjects, canPickPrize } from "@/lib/phase-access";
 import { loadPrize } from "@/lib/services/prize";
 import { getStore } from "@/lib/store";
 import { requireViewer } from "@/lib/viewer";
@@ -29,7 +29,7 @@ export default async function PrizePage() {
       <Page title={t("nav.prize")}>
         <Window title={t("prize.name")} className="max-w-[560px]">
           <p>{t("prize.soon")}</p>
-          {event && event.phase !== "draft" && (
+          {canBrowseProjects(event?.phase, user) && (
             <Link href="/projects" className="btn btn-alt mt-5">
               {t("home.browse")}
             </Link>

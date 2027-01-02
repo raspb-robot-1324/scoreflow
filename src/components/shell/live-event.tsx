@@ -10,6 +10,8 @@ import { useNow } from "@/lib/use-now";
 const POLL_MS = 15_000;
 /** People watch the clock when time runs out, so look more often then. */
 const DEADLINE_POLL_MS = 5_000;
+/** Everyone is looking at a locked button, waiting for the themes. */
+const WAITING_POLL_MS = 4_000;
 const STALE_AFTER_MS = 60_000;
 
 const Context = createContext<{ event: PublicEvent | null; clockOffset: number }>({
@@ -71,6 +73,9 @@ export function LiveEvent({
         const known = latest.current;
         if (!stopped && next && known && newer(next, known)) {
           setPolled(next);
+          if (next.themes !== known.themes && next.phase === known.phase) {
+            setTimeout(() => router.refresh(), Math.random() * 2500);
+          }
           if (next.phase !== known.phase) {
             toast.info(t(`phase.${next.phase}.now`));
             refreshedAt = Date.now();
@@ -84,7 +89,8 @@ export function LiveEvent({
       const endsAt = latest.current?.phaseEndsAt;
       const left = endsAt ? Date.parse(endsAt) - Date.now() : Infinity;
       const near = left < 30_000 && left > -10 * 60_000;
-      timer = setTimeout(poll, near ? DEADLINE_POLL_MS : POLL_MS);
+      const waiting = latest.current?.phase === "teams" && latest.current.themes === "soon";
+      timer = setTimeout(poll, waiting ? WAITING_POLL_MS : near ? DEADLINE_POLL_MS : POLL_MS);
     }
 
     function onVisible() {
@@ -96,7 +102,7 @@ export function LiveEvent({
       }
     }
 
-    timer = setTimeout(poll, POLL_MS);
+    void poll();
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("online", onVisible);
     return () => {

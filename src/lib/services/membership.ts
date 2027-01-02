@@ -8,10 +8,9 @@ import {
 import { getMainAdminEmail } from "../env";
 import { AppError } from "../errors";
 import { publicEvent, primaryEvent } from "../events";
-import { canEditSubmissions } from "../phase-access";
-import { emptyChecks } from "../scoring";
+import { canEditSubmissions, canFormTeams } from "../phase-access";
 import { getStore } from "../store";
-import { ownerOf } from "../team";
+import { blankProject, ownerOf } from "../team";
 import type { EventConfig, Project, PublicEvent, User } from "../types";
 
 /** "Solo or up to four", as promised on the website. */
@@ -71,62 +70,68 @@ export async function joinTrack(user: User, code: string): Promise<User> {
   return updated;
 }
 
-async function requireOpenEvent(user: User): Promise<EventConfig> {
+async function requireEvent(user: User): Promise<EventConfig> {
   if (user.role !== "participant") throw new AppError("PRESENTERS_ONLY");
   if (!user.eventId) throw new AppError("JOIN_EVENT_FIRST");
   const event = await (await getStore()).getEvent(user.eventId);
   if (!event) throw new AppError("EVENT_NOT_FOUND");
-  if (!canEditSubmissions(event.phase, user)) {
-    throw new AppError("SUBMISSIONS_CLOSED");
-  }
   return event;
 }
 
+async function requireTeamsOpen(user: User): Promise<EventConfig> {
+  const event = await requireEvent(user);
+  if (!canFormTeams(event.phase)) throw new AppError("TEAMS_CLOSED");
+  return event;
+}
+
+async function requireSubmissions(user: User): Promise<void> {
+  const event = await requireEvent(user);
+  if (!canEditSubmissions(event.phase, user)) throw new AppError("SUBMISSIONS_CLOSED");
+}
+
+/** Only the team. Its project comes later: see `createProject`. */
 export async function createTeam(user: User, name: string): Promise<Project> {
-  const event = await requireOpenEvent(user);
+  const event = await requireTeamsOpen(user);
   if (user.projectId) throw new AppError("ALREADY_ON_TEAM");
 
   const store = await getStore();
   const now = new Date().toISOString();
-  const project: Project = {
+  const team: Project = {
+    ...blankProject(now),
     id: `project-${randomUUID().slice(0, 13)}`,
     eventId: event.id,
     ownerId: user.id,
-    name,
-    tagline: "",
-    description: "",
-    inspiration: "",
-    howWeBuilt: "",
-    challenges: "",
-    accomplishments: "",
-    whatsNext: "",
-    tags: [],
-    builtWith: [],
-    githubUrl: "",
-    websiteUrl: "",
-    videoUrl: "",
-    imageUrls: [],
-    memberNames: [],
+    teamName: name,
     joinCode: makeTeamCode(),
-    checks: emptyChecks(),
-    vetoed: false,
-    aiFlagged: false,
     createdAt: now,
-    updatedAt: now,
   };
-  await store.insertProject(project);
+  await store.insertTeam(team);
 
-  // A double tap creates two projects but only one can claim the person.
+  // A double tap creates two teams but only one can claim the person.
   const claimed = await store
-    .claimTeam(user.id, project.id)
+    .claimTeam(user.id, team.id)
     .catch(async (error) => {
-      await store.deleteProject(project.id);
+      await store.deleteTeam(team.id);
       throw error;
     });
   if (!claimed) {
-    await store.deleteProject(project.id);
+    await store.deleteTeam(team.id);
     throw new AppError("ALREADY_ON_TEAM");
   }
+  return team;
+}
+
+/**
+ * Any member may do it. If a teammate just did, theirs is the project: nothing
+ * is overwritten.
+ */
+export async function createProject(user: User, name: string): Promise<Project> {
+  await requireSubmissions(user);
+  if (!user.projectId) throw new AppError("NOT_ON_TEAM");
+  const store = await getStore();
+  await store.startProject(user.projectId, name);
+  const project = await store.getProject(user.projectId);
+  if (!project) throw new AppError("NOT_ON_TEAM");
   return project;
 }
 
@@ -138,12 +143,12 @@ function teamCodeVariants(raw: string): string[] {
 }
 
 export async function joinTeam(user: User, rawCode: string): Promise<Project> {
-  const event = await requireOpenEvent(user);
+  const event = await requireTeamsOpen(user);
   const store = await getStore();
 
   let project: Project | null = null;
   for (const code of teamCodeVariants(rawCode)) {
-    project ??= await store.findProjectByJoinCode(event.id, code);
+    project ??= await store.findTeamByJoinCode(event.id, code);
   }
   if (!project) throw new AppError("TEAM_CODE_INVALID");
   if (user.projectId === project.id) return project;
@@ -164,22 +169,25 @@ export async function joinTeam(user: User, rawCode: string): Promise<Project> {
 }
 
 /**
- * Leaves the project to the others. Someone who turns out to be alone is stopped:
- * they were told the project would stay, and it would have nobody left.
+ * The team goes on without them. When nobody else is on it, the team goes too,
+ * with its project. `alone` is what their page said when they confirmed: if that
+ * has changed, they would be agreeing to something else.
  */
-export async function leaveTeam(user: User): Promise<void> {
-  await requireOpenEvent(user);
-  if (!user.projectId) throw new AppError("NOT_ON_TEAM");
+export async function leaveTeam(user: User, alone: boolean): Promise<void> {
+  await requireTeamsOpen(user);
+  const teamId = user.projectId;
+  if (!teamId) throw new AppError("NOT_ON_TEAM");
   const store = await getStore();
-  const members = await store.listMembers([user.projectId]);
-  if (members.length < 2) throw new AppError("TEAM_CHANGED");
-  await store.releaseTeam(user.id, user.projectId);
+  const members = await store.listMembers([teamId]);
+  if (members.length < 2 !== alone) throw new AppError("TEAM_CHANGED");
+  await store.releaseTeam(user.id, teamId);
   // The last two can leave at the same instant: nobody could reach it any more.
-  const remaining = await store.listMembers([user.projectId]);
-  if (remaining.length === 0) await store.deleteProject(user.projectId);
+  const remaining = await store.listMembers([teamId]);
+  if (remaining.length === 0) await store.deleteTeam(teamId);
 }
 
 /**
+ * Deletes the project and keeps the team, with its code and its theme.
  * Only the owner, and only while pages are open. `teamSize` is what they were
  * shown when asked to confirm, so an old page can't erase a new teammate's work.
  */
@@ -188,12 +196,12 @@ export async function deleteTeamProject(
   projectId: string,
   teamSize: number,
 ): Promise<void> {
-  await requireOpenEvent(user);
+  await requireSubmissions(user);
   const store = await getStore();
   const project = await store.getProject(projectId);
   if (!project) throw new AppError("PROJECT_NOT_FOUND");
   const members = await store.listMembers([projectId]);
   if (ownerOf(project, members)?.id !== user.id) throw new AppError("OWNER_ONLY");
   if (members.length !== teamSize) throw new AppError("TEAM_CHANGED");
-  await store.deleteProject(projectId);
+  await store.clearProject(projectId);
 }

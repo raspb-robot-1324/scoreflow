@@ -3,6 +3,7 @@ import { IBM_Plex_Sans, Jersey_10 } from "next/font/google";
 import { PreviewBar } from "@/components/shell/account-menu";
 import { LiveEvent } from "@/components/shell/live-event";
 import { Taskbar, TopNav } from "@/components/shell/nav";
+import { TeamBar } from "@/components/team/team-bar";
 import { Toaster } from "@/components/ui/toaster";
 import { EDITION_NAME } from "@/lib/edition";
 import { publicEvent } from "@/lib/events";
@@ -52,6 +53,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <LiveEvent initial={event && publicEvent(event)} serverNow={Date.now()}>
             <TopNav user={navUser} />
             {user?.viewAs && <PreviewBar role={user.viewAs} />}
+            {user?.role === "participant" && !user.projectId && !user.viewAs && <TeamBar />}
             <div className="pb-[var(--task)]">{children}</div>
             <Taskbar user={navUser} />
           </LiveEvent>

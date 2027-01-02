@@ -332,6 +332,105 @@
     fill: #ff2a1a;
   }
 
+  /* The theme draw ------------------------------------------------------------ */
+  .machine {
+    border: 3px solid var(--ink);
+    background: var(--deep);
+    box-shadow:
+      inset 3px 3px #7dc8f2,
+      inset -3px -3px var(--night);
+    padding: 3px 14px;
+  }
+  .bulbs {
+    display: flex;
+    justify-content: space-between;
+    padding: 9px 2px;
+  }
+  .bulbs i {
+    width: 8px;
+    height: 8px;
+    background: #3a0705;
+  }
+  .machine.on .bulbs i {
+    animation: bulb 360ms steps(1) infinite;
+  }
+  .machine.stopped .bulbs i {
+    animation: bulb-all 240ms steps(1) infinite;
+    animation-delay: 0s !important;
+  }
+  .reel {
+    --row: clamp(70px, 9vw, 92px);
+    position: relative;
+    height: calc(var(--row) * 1.9);
+    overflow: hidden;
+    background: #fff;
+    border: 3px solid var(--ink);
+    box-shadow: inset 0 0 0 3px var(--lo);
+  }
+  .reel > div {
+    margin-top: calc(var(--row) * -0.55);
+  }
+  .reel p {
+    display: grid;
+    place-items: center;
+    height: var(--row);
+    padding: 0 30px;
+    color: #6f8798;
+    font: 400 clamp(22px, 3.4vw, 38px) / 0.9 var(--font-px), monospace;
+    text-align: center;
+  }
+  .reel p:nth-child(2) {
+    background: var(--row-tint, #e6f1f8);
+    border-block: 3px solid var(--ink);
+    color: var(--ink);
+  }
+  .machine.stopped .reel p:nth-child(2) {
+    --row-tint: var(--deep);
+    color: #fff;
+  }
+  .reel span {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
+  }
+  /** Pointers on both sides of the middle row. */
+  .reel::before,
+  .reel::after {
+    content: "";
+    position: absolute;
+    z-index: 1;
+    top: 50%;
+    width: 12px;
+    height: 20px;
+    background: #ff2a1a;
+    transform: translateY(-50%);
+  }
+  .reel::before {
+    left: 3px;
+    clip-path: polygon(0 0, 33% 0, 33% 20%, 66% 20%, 66% 40%, 100% 40%, 100% 60%, 66% 60%, 66% 80%, 33% 80%, 33% 100%, 0 100%);
+  }
+  .reel::after {
+    right: 3px;
+    clip-path: polygon(100% 0, 67% 0, 67% 20%, 34% 20%, 34% 40%, 0 40%, 0 60%, 34% 60%, 34% 80%, 67% 80%, 67% 100%, 100% 100%);
+  }
+  .strip span {
+    animation: reel linear;
+    animation-duration: inherit;
+  }
+  .land {
+    animation: land 420ms steps(6);
+  }
+  .burst i {
+    position: absolute;
+    top: -14px;
+    left: var(--x);
+    width: var(--size);
+    height: var(--size);
+    opacity: 0;
+    animation: fall 1700ms steps(22) var(--wait);
+  }
+
   /* Menus, dialogs and messages --------------------------------------------- */
   .menu {
     min-width: 230px;
@@ -421,7 +520,51 @@
   }
 }
 
+@keyframes bulb {
+  0% {
+    background: #ff2a1a;
+  }
+  34% {
+    background: #3a0705;
+  }
+}
+@keyframes bulb-all {
+  0% {
+    background: #ff2a1a;
+  }
+  50% {
+    background: #3a0705;
+  }
+}
+@keyframes reel {
+  from {
+    transform: translateY(var(--row));
+  }
+}
+@keyframes land {
+  from {
+    transform: scale(1.25);
+    transform-origin: 0 50%;
+  }
+}
+@keyframes fall {
+  0% {
+    opacity: 1;
+  }
+  90% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--drift), 340px);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .land,
+  .burst i {
+    animation: none;
+  }
   .dialog,
   .backdrop {
     transition: none;

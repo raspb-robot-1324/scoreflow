@@ -8,14 +8,25 @@ import type { SessionUser } from "@/lib/types";
 import { AccountMenu } from "./account-menu";
 import { LanguageToggle } from "./language-toggle";
 import { isCurrent, linksFor } from "./links";
+import { useLiveEvent } from "./live-event";
 import { PhaseStatus } from "./phase-status";
 import { Clock } from "./clock";
 
 type NavUser = Pick<SessionUser, "name" | "email" | "role" | "trueRole" | "viewAs">;
 
+/** "My project" is "My team" until projects open. */
+function useLinks(user: NavUser | null) {
+  const phase = useLiveEvent()?.phase;
+  const early = phase === "draft" || phase === "teams";
+  return linksFor(user?.role).map((link) =>
+    early && link.href === "/submit" ? { ...link, label: "nav.team" as const } : link,
+  );
+}
+
 export function TopNav({ user }: { user: NavUser | null }) {
   const { t } = useI18n();
   const pathname = usePathname();
+  const links = useLinks(user);
   return (
     <nav
       aria-label={t("nav.main")}
@@ -29,7 +40,7 @@ export function TopNav({ user }: { user: NavUser | null }) {
       </div>
       <div className="flex flex-none items-center gap-1 md:gap-2">
         <div className="hidden items-center gap-1 md:flex lg:gap-3">
-          {linksFor(user?.role).map((link) => (
+          {links.map((link) => (
             <Link
               key={link.href}
               href={link.href}
@@ -51,6 +62,7 @@ export function TopNav({ user }: { user: NavUser | null }) {
 export function Taskbar({ user }: { user: NavUser | null }) {
   const { t } = useI18n();
   const pathname = usePathname();
+  const links = useLinks(user);
   return (
     <div className="safe-task no-print fixed inset-x-0 bottom-0 z-40 border-t-3 border-ink bg-ui shadow-[inset_0_3px_#fff]">
       <div className="hidden h-[53px] items-center justify-between gap-6 px-gutter pt-[3px] md:flex">
@@ -58,7 +70,7 @@ export function Taskbar({ user }: { user: NavUser | null }) {
         <Clock />
       </div>
       <nav aria-label={t("nav.main")} className="flex gap-1.5 px-1.5 pb-1 pt-[7px] md:hidden">
-        {linksFor(user?.role).map((link) => (
+        {links.map((link) => (
           <Link
             key={link.href}
             href={link.href}

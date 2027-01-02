@@ -8,7 +8,7 @@ export const isStaff = (viewer: Viewer) =>
 
 /**
  * Who may see projects.
- * - draft: organizers and judges
+ * - draft, teams: organizers and judges
  * - submission, voting, judging: everyone, signed in or not (public gallery)
  * - closed: organizers
  */
@@ -16,11 +16,15 @@ export function canBrowseProjects(phase: Phase, viewer: Viewer): boolean {
   if (!phase) return false;
   if (viewer?.role === "admin") return true;
   if (phase === "closed") return false;
-  if (phase === "draft") return viewer?.role === "judge";
+  if (phase === "draft" || phase === "teams") return viewer?.role === "judge";
   return true;
 }
 
-/** Create or edit write-ups, join or leave teams. Organizers can always edit. */
+/** Create, join or leave a team, and draw a theme. Late teams can during submissions. */
+export const canFormTeams = (phase: Phase): boolean =>
+  phase === "teams" || phase === "submission";
+
+/** Create or edit write-ups. Organizers can always edit. */
 export function canEditSubmissions(phase: Phase, viewer: Viewer): boolean {
   if (viewer?.role === "admin") return true;
   return viewer?.role === "participant" && phase === "submission";

@@ -2,6 +2,7 @@ import { createClient, type PostgrestError } from "@supabase/supabase-js";
 import type { SupabaseEnv } from "../env";
 import { AppError, type ErrorCode, ERROR_STATUS } from "../errors";
 import { normalizeChecks } from "../scoring";
+import { blankProject, teamNameOf } from "../team";
 import type {
   EventConfig,
   JudgeAssignment,
@@ -9,6 +10,7 @@ import type {
   PeerBallot,
   PrizePick,
   Project,
+  TeamDraw,
   User,
 } from "../types";
 import type { EventPatch, ProjectPatch, Store, UserPatch } from "./types";
@@ -31,6 +33,8 @@ const EVENT_COLUMNS: Record<keyof EventConfig, string> = {
   peerVoteLimit: "peer_vote_limit",
   peerVotePoints: "peer_vote_points",
   rubric: "rubric",
+  themes: "themes",
+  themesReleased: "themes_released",
   ownerId: "owner_id",
   createdAt: "created_at",
   updatedAt: "updated_at",
@@ -42,6 +46,8 @@ type ProjectRow = Omit<Project, "ownerId">;
 const PROJECT_COLUMNS: Record<keyof ProjectRow, string> = {
   id: "id",
   eventId: "event_id",
+  teamName: "team_name",
+  started: "started",
   name: "name",
   tagline: "tagline",
   description: "description",
@@ -115,6 +121,8 @@ function toEvent(row: Row): EventConfig {
     peerVoteLimit: Number(row.peer_vote_limit),
     peerVotePoints: Number(row.peer_vote_points),
     rubric: (row.rubric as EventConfig["rubric"]) ?? [],
+    themes: (row.themes as EventConfig["themes"]) ?? [],
+    themesReleased: Boolean(row.themes_released),
     ownerId: text(row.owner_id),
     createdAt: text(row.created_at),
     updatedAt: text(row.updated_at),
@@ -138,6 +146,8 @@ function toProject(row: Row): Project {
   return {
     id: text(row.id),
     eventId: text(row.event_id),
+    teamName: text(row.team_name),
+    started: row.started !== false,
     ownerId: list(row.member_ids)[0],
     name: text(row.name),
     tagline: text(row.tagline),
@@ -191,6 +201,16 @@ const toPrizePick = (row: Row): PrizePick => ({
   projectId: text(row.project_id),
   pickedBy: text(row.picked_by),
   pickedAt: text(row.picked_at),
+});
+
+const toDraw = (row: Row): TeamDraw => ({
+  teamId: text(row.project_id),
+  themeId: text(row.theme_id),
+  previousId: optional(row.previous_id),
+  draws: Number(row.draws),
+  carried: Boolean(row.carried),
+  drawnBy: optional(row.drawn_by),
+  drawnAt: text(row.drawn_at),
 });
 
 /**
@@ -293,6 +313,27 @@ export function createSupabaseStore(
   /** Always later than `previous`, so a changed row never looks unchanged. */
   const now = (previous?: string) =>
     new Date(Math.max(Date.now(), previous ? Date.parse(previous) + 1 : 0)).toISOString();
+
+  const listTeams = (eventId: string) =>
+    all("listTeams", "projects", "event_id", [eventId], ["created_at", "id"], toProject);
+  const getTeam = (id: string) =>
+    one("getTeam", sb.from("projects").select("*").eq("id", id).maybeSingle(), toProject);
+
+  /** Only unreachable files are left behind if this fails: log it and go on. */
+  async function removePhotos(id: string) {
+    const bucket = sb.storage.from("project-images");
+    const { data: files, error } = await bucket.list(id, { limit: 1000 });
+    const paths = (files ?? []).map((file) => `${id}/${file.name}`);
+    const failure = error ?? (paths.length > 0 ? (await bucket.remove(paths)).error : null);
+    if (failure) console.error(`[store] photos of ${id}: ${failure.message}`);
+  }
+
+  /** What judges and the entrepreneurship team did with this project. */
+  async function removeVerdicts(id: string) {
+    for (const table of ["judge_scores", "judge_assignments", "prize_picks"]) {
+      await run("removeVerdicts", sb.from(table).delete().eq("project_id", id));
+    }
+  }
 
   return {
     kind: "supabase",
@@ -432,13 +473,15 @@ export function createSupabaseStore(
       }
     },
 
-    listProjects: (eventId) =>
-      all("listProjects", "projects", "event_id", [eventId], ["created_at", "id"], toProject),
-    getProject: (id) =>
-      one("getProject", sb.from("projects").select("*").eq("id", id).maybeSingle(), toProject),
-    findProjectByJoinCode: (eventId, code) =>
+    listProjects: async (eventId) => (await listTeams(eventId)).filter((team) => team.started),
+    async getProject(id) {
+      const team = await getTeam(id);
+      return team?.started ? team : null;
+    },
+    getTeam,
+    findTeamByJoinCode: (eventId, code) =>
       one(
-        "findProjectByJoinCode",
+        "findTeamByJoinCode",
         sb
           .from("projects")
           .select("*")
@@ -448,15 +491,29 @@ export function createSupabaseStore(
           .maybeSingle(),
         toProject,
       ),
-    insertProject: (project) =>
+    insertTeam: (project) =>
       run(
-        "insertProject",
+        "insertTeam",
         sb.from("projects").insert({
           ...toRow<ProjectRow>(project, PROJECT_COLUMNS),
           // Only the creator: who is on the team is in profiles.project_id.
           member_ids: project.ownerId ? [project.ownerId] : [],
         }),
       ),
+    async startProject(teamId, name) {
+      const started = await one(
+        "startProject",
+        sb
+          .from("projects")
+          .update({ started: true, name, updated_at: now() })
+          .eq("id", teamId)
+          .eq("started", false)
+          .select("*")
+          .maybeSingle(),
+        toProject,
+      );
+      return started !== null;
+    },
     updateProject(id, patch: ProjectPatch, options) {
       const row: Row = {
         ...toRow<ProjectRow>(patch, PROJECT_COLUMNS),
@@ -469,22 +526,56 @@ export function createSupabaseStore(
     },
     setChecks: (projectId, checks) =>
       run("setChecks", sb.from("projects").update({ checks }).eq("id", projectId)),
-    async deleteProject(id) {
+    async clearProject(id) {
+      const team = await getTeam(id);
+      if (!team) return;
+      const blank = { teamName: teamNameOf(team), ...blankProject(now(team.updatedAt)) };
       await run(
-        "deleteProject",
+        "clearProject",
+        sb
+          .from("projects")
+          .update({ ...toRow<ProjectRow>(blank, PROJECT_COLUMNS), image_url: null })
+          .eq("id", id),
+      );
+      await removeVerdicts(id);
+      // Photos last, so no page ever points at a missing one.
+      await removePhotos(id);
+    },
+    async deleteTeam(id) {
+      await run(
+        "deleteTeam",
         sb.from("profiles").update({ project_id: null }).eq("project_id", id),
       );
-      await run("deleteProject", sb.from("judge_scores").delete().eq("project_id", id));
-      await run("deleteProject", sb.from("judge_assignments").delete().eq("project_id", id));
-      await run("deleteProject", sb.from("projects").delete().eq("id", id));
-      // Photos last, so no page ever points at a missing one. If this fails the
-      // project is still gone; only unreachable files are left behind.
-      const bucket = sb.storage.from("project-images");
-      const { data: files, error } = await bucket.list(id, { limit: 1000 });
-      const paths = (files ?? []).map((file) => `${id}/${file.name}`);
-      const failure = error ?? (paths.length > 0 ? (await bucket.remove(paths)).error : null);
-      if (failure) console.error(`[store] deleteProject photos: ${failure.message}`);
+      await removeVerdicts(id);
+      await run("deleteTeam", sb.from("projects").delete().eq("id", id));
+      await removePhotos(id);
     },
+
+    getDraw: (teamId) =>
+      one("getDraw", sb.from("team_draws").select("*").eq("project_id", teamId).maybeSingle(), toDraw),
+    // The database picks the theme in bhx_draw(), one team at a time: pressing
+    // twice, or two teammates pressing together, can't give a second draw.
+    drawTheme: (eventId, teamId, userId) =>
+      run(
+        "drawTheme",
+        sb
+          .from("team_draws")
+          .upsert(
+            { event_id: eventId, project_id: teamId, drawn_by: userId },
+            { onConflict: "project_id", ignoreDuplicates: true },
+          ),
+      ),
+    redrawTheme: (teamId, userId) =>
+      run(
+        "redrawTheme",
+        sb
+          .from("team_draws")
+          .update({ draws: 2, drawn_by: userId, drawn_at: now() })
+          .eq("project_id", teamId)
+          .eq("draws", 1),
+      ),
+    clearDraw: (teamId) =>
+      run("clearDraw", sb.from("team_draws").delete().eq("project_id", teamId)),
 
     getBallot: (voterId, eventId) =>
       one(
@@ -588,13 +679,15 @@ export function createSupabaseStore(
     async getSnapshot(eventId) {
       const event = await this.getEvent(eventId);
       if (!event) return null;
-      const [members, organizers, projects, peerBallots, prizePick] = await Promise.all([
+      const [members, organizers, teams, draws, peerBallots, prizePick] = await Promise.all([
         all("snapshot", "profiles", "event_id", [eventId], ["created_at", "id"], toUser),
         all("snapshot", "profiles", "role", ["admin"], ["created_at", "id"], toUser),
-        this.listProjects(eventId),
+        listTeams(eventId),
+        all("snapshot", "team_draws", "event_id", [eventId], ["drawn_at", "id"], toDraw),
         all("snapshot", "peer_ballots", "event_id", [eventId], ["voter_id"], toBallot),
         this.getPrizePick(eventId),
       ]);
+      const projects = teams.filter((team) => team.started);
       const ids = projects.map((project) => project.id);
       const [assignments, judgeScores] = await Promise.all([
         all("snapshot", "judge_assignments", "project_id", ids, ["project_id", "judge_id"], toAssignment),
@@ -603,7 +696,17 @@ export function createSupabaseStore(
       const users = [
         ...new Map([...members, ...organizers].map((user) => [user.id, user])).values(),
       ];
-      return { event, users, projects, peerBallots, assignments, judgeScores, prizePick };
+      return {
+        event,
+        users,
+        projects,
+        teams,
+        draws: draws.filter((draw) => draw.teamId),
+        peerBallots, 
+        assignments,
+        judgeScores,
+        prizePick,
+      };
     },
 
     async uploadImage(path, bytes, contentType) {

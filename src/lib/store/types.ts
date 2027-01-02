@@ -7,6 +7,7 @@ import type {
   PrizePick,
   Project,
   ProjectChecks,
+  TeamDraw,
   User,
 } from "../types";
 
@@ -43,7 +44,7 @@ export interface Store {
   updateEvent(id: string, patch: EventPatch): Promise<EventConfig | null>;
 
   getUser(id: string): Promise<User | null>;
-  /** Presenters currently on a team, with their project ids. */
+  /** Presenters currently on these teams. */
   listMembers(projectIds: string[]): Promise<User[]>;
   updateUser(id: string, patch: UserPatch): Promise<User | null>;
   /**
@@ -62,10 +63,15 @@ export interface Store {
   /** For good, with their votes, scores and assignments. No-op if already gone. */
   deleteAccount(userId: string): Promise<void>;
 
+  /** Projects that were started. A team without one is never in here. */
   listProjects(eventId: string): Promise<Project[]>;
   getProject(id: string): Promise<Project | null>;
-  findProjectByJoinCode(eventId: string, code: string): Promise<Project | null>;
-  insertProject(project: Project): Promise<void>;
+  /** The same rows, with or without a project. */
+  getTeam(id: string): Promise<Project | null>;
+  findTeamByJoinCode(eventId: string, code: string): Promise<Project | null>;
+  insertTeam(team: Project): Promise<void>;
+  /** Gives the team its project. Returns false if it already has one. */
+  startProject(teamId: string, name: string): Promise<boolean>;
   /**
    * With `ifUpdatedAt`, writes only if the row is unchanged since it was read;
    * returns null when it changed (or is gone) so the caller can re-read.
@@ -77,7 +83,21 @@ export interface Store {
   ): Promise<Project | null>;
   /** Background results. Leaves `updatedAt` alone so it never causes a conflict. */
   setChecks(projectId: string, checks: ProjectChecks): Promise<void>;
-  deleteProject(id: string): Promise<void>;
+  /** Erases the project, its photos and its scores. The team stays. */
+  clearProject(id: string): Promise<void>;
+  /** The team and everything it has. Its members are free to join another. */
+  deleteTeam(id: string): Promise<void>;
+
+  getDraw(teamId: string): Promise<TeamDraw | null>;
+  /**
+   * The team's first draw. The store picks, not the caller. Does nothing if they
+   * have drawn. Throws DRAW_CLOSED or NOT_ON_TEAM.
+   */
+  drawTheme(eventId: string, teamId: string, userId: string): Promise<void>;
+  /** Their second and last. Does nothing if it's used up. */
+  redrawTheme(teamId: string, userId: string): Promise<void>;
+  /** Lets the team draw as if it never had. */
+  clearDraw(teamId: string): Promise<void>;
 
   getBallot(voterId: string, eventId: string): Promise<PeerBallot | null>;
   saveBallot(ballot: PeerBallot): Promise<void>;

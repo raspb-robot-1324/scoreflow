@@ -2,8 +2,11 @@ import { randomUUID, scryptSync, timingSafeEqual } from "crypto";
 import { promises as fs } from "fs";
 import path from "path";
 import { AppError } from "../errors";
+import { canFormTeams } from "../phase-access";
 import { createSeedData, type LocalData, TEST_LOGINS } from "../seed";
 import type { EventConfig, Project, User } from "../types";
+import { blankProject, teamNameOf } from "../team";
+import { MAX_DRAWS, pickTheme } from "../themes";
 import type { Store } from "./types";
 
 const DEFAULT_FILE =
@@ -66,7 +69,7 @@ export function createLocalStore(
     if (file) {
       try {
         const parsed = JSON.parse(await fs.readFile(file, "utf8")) as LocalData;
-        if (parsed.version === 3) return (memory.data = parsed);
+        if (parsed.version === 4) return (memory.data = parsed);
       } catch {
         // First run, or a file from an older version: start from the seed.
       }
@@ -103,6 +106,29 @@ export function createLocalStore(
     });
 
   const boothKey = (booth?: string) => booth?.trim().toLowerCase();
+
+  /** The same rules as `bhx_draw()` in the live database. */
+  function requireDrawOpen(db: LocalData, eventId: string, teamId: string, userId: string) {
+    const event = db.events.find((e) => e.id === eventId);
+    if (!event?.themesReleased || !canFormTeams(event.phase)) throw new AppError("DRAW_CLOSED");
+    const user = db.users.find((u) => u.id === userId);
+    if (user?.role !== "participant" || user.projectId !== teamId || user.eventId !== eventId) {
+      throw new AppError("NOT_ON_TEAM");
+    }
+    const pick = (not?: string) => {
+      const taken = db.draws.filter((d) => d.eventId === eventId && d.teamId && d.teamId !== teamId);
+      const id = pickTheme(event.themes.map((t) => t.id), taken.map((d) => d.themeId), not);
+      if (!id) throw new AppError("DRAW_CLOSED");
+      return id;
+    };
+    return { event, pick };
+  }
+
+  const linkDraw = (db: LocalData, teamId: string) => {
+    const draw = db.draws.find((d) => d.teamId === teamId);
+    if (!draw) return;
+    for (const user of db.users) if (user.projectId === teamId) db.drawPeople[user.id] = draw.id;
+  };
 
   function assertBoothFree(db: LocalData, project: Project) {
     const key = boothKey(project.boothNumber);
@@ -152,6 +178,7 @@ export function createLocalStore(
         if (patch.eventId !== undefined) user.eventId = patch.eventId ?? undefined;
         if (patch.projectId !== undefined) {
           user.projectId = patch.projectId ?? undefined;
+          if (user.projectId) linkDraw(db, user.projectId);
         }
         return user;
       }),
@@ -160,6 +187,7 @@ export function createLocalStore(
         const user = db.users.find((u) => u.id === userId);
         if (!user || user.projectId) return false;
         user.projectId = projectId;
+        linkDraw(db, projectId);
         return true;
       }),
     releaseTeam: (userId, projectId) =>
@@ -194,6 +222,7 @@ export function createLocalStore(
       write((db) => {
         db.users = db.users.filter((u) => u.id !== userId);
         delete db.passwords[userId];
+        delete db.drawPeople[userId];
         db.peerBallots = db.peerBallots.filter((b) => b.voterId !== userId);
         db.assignments = db.assignments.filter((a) => a.judgeId !== userId);
         db.judgeScores = db.judgeScores.filter((s) => s.judgeId !== userId);
@@ -201,19 +230,27 @@ export function createLocalStore(
       }),
 
     listProjects: (eventId) =>
-      read((db) => db.projects.filter((p) => p.eventId === eventId)),
+      read((db) => db.projects.filter((p) => p.eventId === eventId && p.started)),
     getProject: (id) =>
-      read((db) => db.projects.find((p) => p.id === id) ?? null),
-    findProjectByJoinCode: (eventId, code) =>
+      read((db) => db.projects.find((p) => p.id === id && p.started) ?? null),
+    getTeam: (id) => read((db) => db.projects.find((p) => p.id === id) ?? null),
+    findTeamByJoinCode: (eventId, code) =>
       read(
         (db) =>
           db.projects.find((p) => p.eventId === eventId && p.joinCode === code) ??
           null,
       ),
-    insertProject: (project) =>
+    insertTeam: (project) =>
       write((db) => {
         assertBoothFree(db, project);
         db.projects.push(project);
+      }),
+    startProject: (teamId, name) =>
+      write((db) => {
+        const team = db.projects.find((p) => p.id === teamId);
+        if (!team || team.started) return false;
+        Object.assign(team, { started: true, name, updatedAt: now(team.updatedAt) });
+        return true;
       }),
     updateProject: (id, patch, updateOptions) =>
       write((db) => {
@@ -232,14 +269,68 @@ export function createLocalStore(
         const project = db.projects.find((p) => p.id === projectId);
         if (project) project.checks = checks;
       }),
-    deleteProject: (id) =>
+    clearProject: (id) =>
       write((db) => {
+        const team = db.projects.find((p) => p.id === id);
+        if (!team) return;
+        Object.assign(team, { teamName: teamNameOf(team), ...blankProject(now(team.updatedAt)) });
+        db.assignments = db.assignments.filter((a) => a.projectId !== id);
+        db.judgeScores = db.judgeScores.filter((s) => s.projectId !== id);
+        db.prizePicks = db.prizePicks.filter((p) => p.projectId !== id);
+      }),
+    deleteTeam: (id) =>
+      write((db) => {
+        for (const draw of db.draws) if (draw.teamId === id) draw.teamId = "";
         db.projects = db.projects.filter((p) => p.id !== id);
         db.assignments = db.assignments.filter((a) => a.projectId !== id);
         db.judgeScores = db.judgeScores.filter((s) => s.projectId !== id);
         db.prizePicks = db.prizePicks.filter((p) => p.projectId !== id);
         for (const user of db.users) {
           if (user.projectId === id) user.projectId = undefined;
+        }
+      }),
+
+    getDraw: (teamId) => read((db) => db.draws.find((d) => d.teamId === teamId) ?? null),
+    drawTheme: (eventId, teamId, userId) =>
+      write((db) => {
+        if (db.draws.some((d) => d.teamId === teamId)) return;
+        const { event, pick } = requireDrawOpen(db, eventId, teamId, userId);
+        const earlier = db.users
+          .filter((u) => u.projectId === teamId)
+          .map((u) => db.draws.find((d) => d.id === db.drawPeople[u.id]))
+          .filter((d) => d?.eventId === eventId && event.themes.some((t) => t.id === d.themeId))
+          .sort((a, b) => b!.draws - a!.draws || a!.drawnAt.localeCompare(b!.drawnAt))[0];
+        db.draws.push({
+          id: randomUUID(),
+          eventId,
+          teamId,
+          themeId: earlier?.themeId ?? pick(),
+          previousId: earlier?.previousId,
+          draws: earlier?.draws ?? 1,
+          carried: Boolean(earlier),
+          drawnBy: userId,
+          drawnAt: now(),
+        });
+        linkDraw(db, teamId);
+      }),
+    redrawTheme: (teamId, userId) =>
+      write((db) => {
+        const draw = db.draws.find((d) => d.teamId === teamId);
+        if (!draw || draw.draws >= MAX_DRAWS) return;
+        const { pick } = requireDrawOpen(db, draw.eventId, teamId, userId);
+        draw.previousId = draw.themeId;
+        draw.themeId = pick(draw.previousId);
+        draw.draws += 1;
+        draw.drawnBy = userId;
+        draw.drawnAt = now();
+      }),
+    clearDraw: (teamId) =>
+      write((db) => {
+        const draw = db.draws.find((d) => d.teamId === teamId);
+        if (!draw) return;
+        db.draws = db.draws.filter((d) => d !== draw);
+        for (const [userId, id] of Object.entries(db.drawPeople)) {
+          if (id === draw.id) delete db.drawPeople[userId];
         }
       }),
 
@@ -300,11 +391,14 @@ export function createLocalStore(
       read((db) => {
         const event = db.events.find((e) => e.id === eventId);
         if (!event) return null;
-        const projects = db.projects.filter((p) => p.eventId === eventId);
+        const teams = db.projects.filter((p) => p.eventId === eventId);
+        const projects = teams.filter((p) => p.started);
         const ids = new Set(projects.map((p) => p.id));
         return {
           event,
           projects,
+          teams,
+          draws: db.draws.filter((d) => d.eventId === eventId && d.teamId),
           users: db.users.filter(
             (u) => u.eventId === eventId || u.role === "admin",
           ),

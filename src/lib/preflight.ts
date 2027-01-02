@@ -1,8 +1,13 @@
 import { missingItems } from "./completeness";
 import { countedBallots, countedScores, prizeWinner } from "./scoring";
+import { themesStatus } from "./themes";
 import type { EventPhase, EventSnapshot } from "./types";
 
 export interface Tally {
+  /** Teams with someone on them. */
+  teams: number;
+  withoutProject: number;
+  withoutTheme: number;
   projects: number;
   presenters: number;
   withoutTeam: number;
@@ -20,15 +25,21 @@ export interface Tally {
 
 /** The numbers organizers look at, and what still needs attention. */
 export function tally(snapshot: EventSnapshot): Tally {
-  const { event, users, projects, assignments } = snapshot;
+  const { event, users, projects, teams, draws, assignments } = snapshot;
   const mine = users.filter((u) => u.eventId === event.id);
   const presenters = mine.filter((u) => u.role === "participant");
+  const active = teams.filter((team) => presenters.some((u) => u.projectId === team.id));
+  const drawn = new Set(draws.map((draw) => draw.teamId));
   const running = projects.filter((p) => !p.vetoed);
   const ids = new Set(running.map((p) => p.id));
   const scores = new Set(countedScores(snapshot).map((s) => `${s.judgeId}/${s.projectId}`));
   const expected = assignments.filter((a) => ids.has(a.projectId));
   const judged = new Set(expected.map((a) => a.projectId));
   return {
+    teams: active.length,
+    withoutProject: active.filter((team) => !team.started).length,
+    withoutTheme:
+      themesStatus(event) === "off" ? 0 : active.filter((team) => !drawn.has(team.id)).length,
     projects: running.length,
     presenters: presenters.length,
     withoutTeam: presenters.filter((u) => !u.projectId).length,
@@ -47,6 +58,8 @@ export function tally(snapshot: EventSnapshot): Tally {
 export type Warning =
   | "noProjects"
   | "withoutTeam"
+  | "withoutTheme"
+  | "withoutProject"
   | "incomplete"
   | "withoutBooth"
   | "withoutJudge"
@@ -60,6 +73,8 @@ export function warningsFor(next: EventPhase, now: Tally): { id: Warning; count:
   const all: Record<Warning, number> = {
     noProjects: now.projects === 0 ? 1 : 0,
     withoutTeam: now.withoutTeam,
+    withoutTheme: now.withoutTheme,
+    withoutProject: now.withoutProject,
     incomplete: now.incomplete,
     withoutBooth: now.withoutBooth,
     withoutJudge: now.withoutJudge,
@@ -70,8 +85,9 @@ export function warningsFor(next: EventPhase, now: Tally): { id: Warning; count:
   };
   const relevant: Record<EventPhase, Warning[]> = {
     draft: [],
-    submission: [],
-    voting: ["noProjects", "withoutTeam", "incomplete", "withoutBooth", "withoutJudge", "noVoters"],
+    teams: [],
+    submission: ["withoutTeam", "withoutTheme"],
+    voting: ["noProjects", "withoutTeam", "withoutProject", "incomplete", "withoutBooth", "withoutJudge", "noVoters"],
     judging: ["missingBallots", "withoutJudge"],
     closed: ["missingScores", "missingBallots", "noPrize"],
   };

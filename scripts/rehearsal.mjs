@@ -77,7 +77,7 @@ class Person {
     const result = await this.do("GET", url);
     // A raw key on screen means a missing translation.
     const visible = result.text.replace(/<(script|style)[\s\S]*?<\/\1>/g, "").replace(/<[^>]*>/g, "\n");
-    const leaked = visible.match(/^(nav|phase|error|field|vote|judge|prize|codes|results|team|role|admin|common|warn|check)\.[\w.]+$/m);
+    const leaked = visible.match(/^(nav|phase|error|field|vote|judge|prize|codes|results|team|teams|draw|themes|release|start|role|admin|common|warn|check)\.[\w.]+$/m);
     check(`${this.name} ${url} shows an untranslated text`, !leaked, leaked?.[0]);
     return { ...result, visible };
   }
@@ -130,13 +130,14 @@ async function rehearse() {
   await again.refused("BAD_CREDENTIALS", "POST", "/api/auth/login", { email: "voter-0@example.com", password: "wrong-password" });
   await again.do("POST", "/api/auth/login", { email: "voter-0@example.com", password: PASSWORD });
 
-  await presenters[0].refused("SUBMISSIONS_CLOSED", "POST", "/api/team", { action: "create", name: "Too early" });
+  await presenters[0].refused("TEAMS_CLOSED", "POST", "/api/team", { action: "create", name: "Too early" });
   await presenters[0].refused("ORGANIZERS_ONLY", "POST", "/api/admin", { action: "setPhase", phase: "submission" });
-  await admin({ action: "setPhase", phase: "submission", endsAt: new Date(Date.now() + 3_600_000).toISOString() });
+  await admin({ action: "setPhase", phase: "teams" });
+  check("people without a team are sent to make one", (await presenters[1].page("/projects")).visible.includes("Create or join one"));
 
   step(`${TEAMS} teams form, everyone joining at once`);
   const projects = await Promise.all(
-    range(TEAMS).map(async (t) => (await presenters[t * 4].do("POST", "/api/team", { action: "create", name: `Project ${t}` })).json.projectId),
+    range(TEAMS).map(async (t) => (await presenters[t * 4].do("POST", "/api/team", { action: "create", name: `Team ${t}` })).json.projectId),
   );
   await Promise.all(
     range(TEAMS).map(async (t) => {
@@ -147,6 +148,38 @@ async function rehearse() {
       if (t === 0) await late.refused("TEAM_FULL", "POST", "/api/team", { action: "join", code });
     }),
   );
+
+  step("Themes stay secret, then every team draws at once");
+  const themes = ["A", "B", "C", "D"].map((id) => ({ id: "", nameFr: `Secret-${id}`, nameEn: `Secret-${id}`, textFr: "", textEn: "" }));
+  await admin({ action: "setThemes", themes });
+  const locked = await Promise.all([presenters[0].page("/submit"), presenters[0].do("GET", "/api/draw"), anyone.do("GET", "/api/pulse")]);
+  check("nobody can read the themes before they're released", !locked.some((r) => r.text.includes("Secret-")));
+  check("the button shows, locked", locked[0].visible.includes("Not yet"));
+  await presenters[0].refused("DRAW_CLOSED", "POST", "/api/draw", { again: false });
+  await admin({ action: "releaseThemes", released: true });
+  check("the pulse unlocks the button", (await anyone.do("GET", "/api/pulse")).json.events.find((e) => e.id === eventId).themes === "open");
+  check("releasing doesn't show the themes", !(await presenters[0].page("/submit")).text.includes("Secret-"));
+  await late.refused("NOT_ON_TEAM", "POST", "/api/draw", { again: false });
+  await voters[0].refused("PRESENTERS_ONLY", "POST", "/api/draw", { again: false });
+  // All 160 presenters press together: 40 draws, not 160.
+  const pressed = await Promise.all(presenters.map((p) => p.do("POST", "/api/draw", { again: false })));
+  const themeOf = (results, t) => new Set(results.slice(t * 4, t * 4 + 4).map((r) => r.json.draw.theme.nameEn));
+  check("teammates all get the same theme", range(TEAMS).every((t) => themeOf(pressed, t).size === 1));
+  const counts = themes.map(({ nameEn }) => range(TEAMS).filter((t) => themeOf(pressed, t).has(nameEn)).length);
+  check("themes are spread evenly", counts.every((n) => n === TEAMS / themes.length), counts.join(" "));
+  const second = await Promise.all(range(4).map((s) => presenters[s].do("POST", "/api/draw", { again: true })));
+  check("one second draw per team, never the same theme", themeOf(second, 0).size === 1 && ![...themeOf(second, 0)].some((name) => themeOf(pressed, 0).has(name)) && second.every((r) => r.json.draw.final));
+  const theme0 = [...themeOf(second, 0)][0];
+  check("a third changes nothing", (await presenters[2].do("POST", "/api/draw", { again: true })).json.draw.theme.nameEn === theme0);
+  check("teammates see it", (await presenters[3].page("/submit")).visible.includes(theme0));
+  await alex.page("/admin?tab=teams");
+
+  step("Submissions open and every team creates its project");
+  await presenters[0].refused("SUBMISSIONS_CLOSED", "POST", "/api/team", { action: "project", name: "Too early" });
+  check("teams aren't projects yet", (await alex.page("/admin?tab=projects")).visible.includes("created anything yet"));
+  await admin({ action: "setPhase", phase: "submission", endsAt: new Date(Date.now() + 3_600_000).toISOString() });
+  // Two teammates at the same moment: one project.
+  await Promise.all(range(TEAMS * 2).map((i) => presenters[Math.floor(i / 2) * 4 + (i % 2)].do("POST", "/api/team", { action: "project", name: `Project ${Math.floor(i / 2)}` })));
 
   step("Teammates write in different fields at the same moment");
   const fields = ["tagline", "description", "inspiration", "howWeBuilt"];
@@ -176,11 +209,16 @@ async function rehearse() {
   await presenters[1].refused("EDIT_CONFLICT", "PATCH", `/api/projects/${projects[0]}`, { changes: { tagline: "Mine" }, base: { tagline: "" } });
   await presenters[1].refused("OWNER_ONLY", "POST", "/api/team", { action: "delete", projectId: projects[0], teamSize: 4 });
   await presenters[0].refused("TEAM_CHANGED", "POST", "/api/team", { action: "delete", projectId: projects[0], teamSize: 3 });
-  const { projectId: mistake } = (await late.do("POST", "/api/team", { action: "create", name: "Oops" })).json;
+  const { projectId: mistake } = (await late.do("POST", "/api/team", { action: "create", name: "Late team" })).json;
+  await late.do("POST", "/api/team", { action: "project", name: "Oops" });
   check("the owner sees the delete button", (await late.page("/submit")).visible.includes("Delete this project"));
   check("a teammate doesn't", !(await presenters[1].page("/submit")).visible.includes("Delete this project"));
   await late.do("POST", "/api/team", { action: "delete", projectId: mistake, teamSize: 1 });
-  check("a deleted project is gone", (await late.page("/submit")).visible.includes("Start a project") && !(await alex.page("/admin?tab=projects")).text.includes(mistake));
+  check("a deleted project is gone", (await late.page("/submit")).visible.includes("Create your project") && !(await alex.page("/admin?tab=projects")).text.includes(mistake));
+  check("but not its team", (await late.page("/submit")).visible.includes("Late team"));
+  await late.refused("TEAM_CHANGED", "POST", "/api/team", { action: "leave", alone: false });
+  await late.do("POST", "/api/team", { action: "leave", alone: true });
+  check("leaving alone removes the team", !(await alex.page("/admin?tab=teams")).visible.includes("Late team"));
   await presenters[4].refused("FORBIDDEN", "PATCH", `/api/projects/${projects[0]}`, { changes: { tagline: "Hijack" }, base: { tagline: "" } });
   const png = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
   const images = await Promise.all(range(4).map((s) => presenters[s].do("POST", `/api/projects/${projects[0]}/images`, png)));
@@ -228,6 +266,12 @@ async function rehearse() {
   const assigned = routes.flat().length;
   check("every project gets three judges", assigned === TEAMS * 3, assigned);
   check("work is split evenly", Math.max(...routes.map((r) => r.length)) - Math.min(...routes.map((r) => r.length)) <= 1);
+  {
+    const stop = routes[0].find((id) => id === projects[0]) ?? routes[0][0];
+    const { visible } = await judges[0].page(`/judge/${stop}`);
+    check("judges see the theme to judge against", visible.includes("Theme they drew") && visible.includes([...themeOf(stop === projects[0] ? second : pressed, stop === projects[0] ? 0 : projects.indexOf(stop))][0]));
+    check("the public doesn't", !(await anyone.page(`/projects/${stop}`)).text.includes("Secret-"));
+  }
   await Promise.all([
     ...voters.map((voter, v) => voter.do("PUT", "/api/votes", { projectIds: ballotOf(v) })),
     ...judges.flatMap((judge, j) => routes[j].map((project) => score(judge, project))),
@@ -341,7 +385,7 @@ async function rehearse() {
     [voters[2], ["/vote", "/projects", `/projects/${projects[2]}`]],
     [business[0], ["/prize", "/projects", `/projects/${projects[3]}`, `/projects/${projects[4]}`]],
     [judges[0], ["/judge", `/judge/${routes[0].find((id) => id !== out)}`, "/leaderboard", `/projects/${projects[3]}`]],
-    [alex, ["now", "projects", "judges", "people", "codes", "rubric", "event"].map((tab) => `/admin?tab=${tab}`).concat("/admin/signs", "/leaderboard", `/projects/${projects[1]}/edit`)],
+    [alex, ["now", "teams", "projects", "judges", "people", "codes", "rubric", "event"].map((tab) => `/admin?tab=${tab}`).concat("/admin/signs", "/leaderboard", `/projects/${projects[1]}/edit`)],
   ];
   for (const locale of ["fr", "en"]) {
     await Promise.all(

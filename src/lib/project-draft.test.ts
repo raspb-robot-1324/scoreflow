@@ -25,7 +25,7 @@ async function newProject() {
   const id = `project-${randomUUID()}`;
   user = { ...seed.users[0], role: "participant", projectId: id };
   const empty = { tagline: "", description: "", inspiration: "", boothNumber: undefined };
-  await store.insertProject({ ...seed.projects[0], ...empty, id, name: "Start", joinCode: id });
+  await store.insertTeam({ ...seed.projects[0], ...empty, id, name: "Start", joinCode: id });
 }
 const page = async () => editorProject((await store.getProject(user.projectId!))!);
 
@@ -136,7 +136,7 @@ it("stops, and keeps nothing, when the project is deleted meanwhile", async () =
   draft.attach();
   draft.edit("description", "Still writing");
   expect(kept.getItem(key)).not.toBeNull();
-  await store.deleteProject(user.projectId!);
+  await store.deleteTeam(user.projectId!);
   await settle();
   expect(draft.getSnapshot().status).toBe("gone");
   draft.edit("description", "And more");

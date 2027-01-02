@@ -1,6 +1,7 @@
+import { themesStatus } from "./themes";
 import type { EventConfig, PublicEvent } from "./types";
 
-const LIVE = new Set(["submission", "voting", "judging"]);
+const LIVE = new Set(["teams", "submission", "voting", "judging"]);
 
 /**
  * The event the public site is about: the newest one that is live, else the
@@ -25,6 +26,7 @@ export function publicEvent(event: EventConfig): PublicEvent {
     name: event.name,
     phase: event.phase,
     phaseEndsAt: event.phaseEndsAt || undefined,
+    themes: themesStatus(event),
     updatedAt: event.updatedAt,
   };
 }

@@ -30,7 +30,7 @@ describe.each(STORES)("%s", (_name, create) => {
       imageUrls: ["https://example.com/1.png", "https://example.com/2.png"],
       boothNumber: "A2",
     });
-    await store.insertProject(project);
+    await store.insertTeam(project);
     const saved = await store.getProject(project.id);
     expect(saved).toMatchObject({
       ...project,
@@ -44,7 +44,7 @@ describe.each(STORES)("%s", (_name, create) => {
       boothNumber: "4",
       videoUrl: "https://v.co/",
     });
-    await store.insertProject(project);
+    await store.insertTeam(project);
     const cleared = await store.updateProject(project.id, {
       boothNumber: "",
       videoUrl: "",
@@ -55,7 +55,7 @@ describe.each(STORES)("%s", (_name, create) => {
 
   it("refuses to overwrite a project that changed since it was read", async () => {
     const project = projectFixture(event.id);
-    await store.insertProject(project);
+    await store.insertTeam(project);
     const read = (await store.getProject(project.id))!;
     const first = await store.updateProject(
       project.id,
@@ -74,8 +74,8 @@ describe.each(STORES)("%s", (_name, create) => {
 
   it("lets someone onto only one team", async () => {
     const [a, b] = [projectFixture(event.id), projectFixture(event.id)];
-    await store.insertProject(a);
-    await store.insertProject(b);
+    await store.insertTeam(a);
+    await store.insertTeam(b);
     const user = await person(store, "participant", event.id);
     const claims = await Promise.all([
       store.claimTeam(user.id, a.id),
@@ -107,7 +107,7 @@ describe.each(STORES)("%s", (_name, create) => {
   it("removes everything tied to a deleted project", async () => {
     await store.updateEvent(event.id, { phase: "judging" });
     const project = projectFixture(event.id);
-    await store.insertProject(project);
+    await store.insertTeam(project);
     const judge = await person(store, "judge", event.id);
     const presenter = await person(store, "participant", event.id);
     await store.claimTeam(presenter.id, project.id);
@@ -118,7 +118,7 @@ describe.each(STORES)("%s", (_name, create) => {
       scores: { impact: 4 },
       submittedAt: new Date().toISOString(),
     });
-    await store.deleteProject(project.id);
+    await store.deleteTeam(project.id);
     const snapshot = await store.getSnapshot(event.id);
     expect(snapshot?.projects).toEqual([]);
     expect(snapshot?.assignments).toEqual([]);
@@ -128,7 +128,7 @@ describe.each(STORES)("%s", (_name, create) => {
 
   it("ignores assignments that already exist", async () => {
     const project = projectFixture(event.id);
-    await store.insertProject(project);
+    await store.insertTeam(project);
     const judge = await person(store, "judge", event.id);
     const assignment = { judgeId: judge.id, projectId: project.id };
     await store.addAssignments([assignment]);
@@ -169,7 +169,7 @@ describe.each(STORES)("%s", (_name, create) => {
 
   it("reads every page of a long list", async () => {
     // The tests use pages of 50.
-    await together(103, () => store.insertProject(projectFixture(event.id)));
+    await together(103, () => store.insertTeam(projectFixture(event.id)));
     const projects = await store.listProjects(event.id);
     expect(new Set(projects.map((p) => p.id)).size).toBe(103);
   });
@@ -183,12 +183,12 @@ describe("photo files", () => {
     const [mine, other] = [projectFixture(event.id), projectFixture(event.id)];
     const photo = (id: string, name: string) => store.uploadImage(`${id}/${name}.png`, new Uint8Array([1]), "image/png");
     for (const project of [mine, other]) {
-      await store.insertProject(project);
+      await store.insertTeam(project);
       await photo(project.id, "a");
       await photo(project.id, "b");
     }
     expect(files.size).toBe(4);
-    await store.deleteProject(mine.id);
+    await store.deleteTeam(mine.id);
     expect([...files]).toEqual(["a", "b"].map((name) => `project-images/${other.id}/${name}.png`));
   });
 });

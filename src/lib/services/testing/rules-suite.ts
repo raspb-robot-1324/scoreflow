@@ -5,7 +5,6 @@ import {
   describe,
   expect,
   it,
-  vi,
 } from "vitest";
 import { buildResults, prizeWinner } from "../../scoring";
 import { setStoreForTests, type Store } from "../../store";
@@ -20,6 +19,7 @@ import {
 import type { EventConfig, EventPhase, Project, User } from "../../types";
 import { saveScore } from "../judging";
 import {
+  createProject,
   createTeam,
   joinTeam,
   joinTrack,
@@ -28,6 +28,7 @@ import {
   previewCode,
   register,
 } from "../membership";
+import { drawTheme, loadDraw } from "../draw";
 import * as organizer from "../organizer";
 import { loadPrize, pickPrize } from "../prize";
 import { addImage, saveFields } from "../projects";
@@ -62,9 +63,14 @@ export function describeRules(index: number) {
     const projects = (count: number, overrides: Partial<Project> = {}) =>
       together(count, async () => {
         const project = projectFixture(event.id, overrides);
-        await store.insertProject(project);
+        await store.insertTeam(project);
         return project;
       });
+    /** A team with its project, the way people make one. */
+    const startTeam = async (user: User, name: string) => {
+      const { joinCode } = await createTeam(user, `Team ${name}`);
+      return { ...(await createProject(await fresh(user), name)), joinCode };
+    };
     const ids = (list: Project[]) => list.map((p) => p.id);
 
     describe("events", () => {
@@ -141,7 +147,7 @@ export function describeRules(index: number) {
       it("removes anyone but yourself, with everything that was theirs", async () => {
         const boss = await person(store, "admin", event.id);
         const leaver = await person(store, "participant", event.id);
-        const project = await createTeam(leaver, "Kept");
+        const project = await startTeam(leaver, "Kept");
         const mate = await person(store, "participant", event.id);
         await joinTeam(mate, project.joinCode);
         const voter = await person(store, "voter", event.id);
@@ -226,7 +232,7 @@ export function describeRules(index: number) {
           "ALREADY_ON_TEAM",
           "OK",
         ]);
-        expect(await store.listProjects(event.id)).toHaveLength(1);
+        expect((await store.getSnapshot(event.id))!.teams).toHaveLength(1);
       });
 
       it("accepts the code however it is typed", async () => {
@@ -249,13 +255,13 @@ export function describeRules(index: number) {
           // The friend signed up first: owning a project isn't about that.
           friend = await person(store, "participant", event.id);
           owner = await person(store, "participant", event.id);
-          project = await createTeam(owner, "Team");
+          project = await startTeam(owner, "Team");
           await joinTeam(friend, project.joinCode);
         });
 
         it("is for its owner only", async () => {
           const stranger = await person(store, "participant", event.id);
-          await createTeam(stranger, "Another");
+          await startTeam(stranger, "Another");
           expect((await store.getProject(project.id))?.ownerId).toBe(owner.id);
           expect(await remove(friend, 2)).toBe("OWNER_ONLY");
           expect(await remove(stranger, 2)).toBe("OWNER_ONLY");
@@ -263,10 +269,11 @@ export function describeRules(index: number) {
           expect(await remove(owner, 2)).toBe("OK");
           expect(await store.getProject(project.id)).toBeNull();
           expect(await remove(owner, 2)).toBe("PROJECT_NOT_FOUND");
-          // Everyone can start again.
-          expect(await errorCode(createTeam(await fresh(owner), "Second try"))).toBe("OK");
-          expect(await errorCode(createTeam(await fresh(friend), "My own"))).toBe("OK");
-          expect(await store.listProjects(event.id)).toHaveLength(3);
+          // The team is still there, and can start again.
+          expect((await store.listMembers([project.id])).length).toBe(2);
+          expect(await store.getTeam(project.id)).toMatchObject({ teamName: "Team Team", joinCode: project.joinCode });
+          expect(await errorCode(createProject(await fresh(friend), "Second try"))).toBe("OK");
+          expect(await store.listProjects(event.id)).toHaveLength(2);
         });
 
         it("stops when the team isn't the one they were shown", async () => {
@@ -281,17 +288,21 @@ export function describeRules(index: number) {
         });
 
         it("passes to a teammate when the owner leaves", async () => {
-          await leaveTeam(await fresh(owner));
+          await leaveTeam(await fresh(owner), false);
           expect(await remove(owner, 1)).toBe("OWNER_ONLY");
           expect(await remove(friend, 1)).toBe("OK");
         });
 
-        it("never happens by leaving", async () => {
-          await leaveTeam(await fresh(friend));
+        it("never happens by surprise when leaving", async () => {
+          await leaveTeam(await fresh(friend), false);
           // Their page may still show the teammate who just left.
-          expect(await errorCode(leaveTeam(await fresh(owner)))).toBe("TEAM_CHANGED");
+          expect(await errorCode(leaveTeam(await fresh(owner), false))).toBe("TEAM_CHANGED");
           expect(await store.getProject(project.id)).not.toBeNull();
           expect((await fresh(owner)).projectId).toBe(project.id);
+          // Told that they're alone, they can: the team goes with its project.
+          expect(await errorCode(leaveTeam(await fresh(owner), true))).toBe("OK");
+          expect(await store.getTeam(project.id)).toBeNull();
+          expect((await fresh(owner)).projectId).toBeUndefined();
         });
 
         it("stays deleted while teammates are saving", async () => {
@@ -309,12 +320,195 @@ export function describeRules(index: number) {
       });
     });
 
+    describe("teams before projects", () => {
+      it("forms teams in their own stage, and projects only once submissions open", async () => {
+        await phase("draft");
+        const ana = await person(store, "participant", event.id);
+        const bo = await person(store, "participant", event.id);
+        expect(await errorCode(createTeam(ana, "Early"))).toBe("TEAMS_CLOSED");
+        await phase("teams");
+        const team = await createTeam(ana, "Les Tuques");
+        await joinTeam(bo, team.joinCode);
+        expect(await errorCode(createProject(await fresh(ana), "Too soon"))).toBe("SUBMISSIONS_CLOSED");
+
+        // A team without a project is nowhere but in the list of teams.
+        expect(await store.listProjects(event.id)).toEqual([]);
+        expect(await store.getProject(team.id)).toBeNull();
+        const before = (await store.getSnapshot(event.id))!;
+        expect([before.projects.length, before.teams.length]).toEqual([0, 1]);
+        expect(await errorCode(organizer.setVeto(team.id, true))).toBe("PROJECT_NOT_FOUND");
+        expect(await organizer.numberBooths(event.id)).toEqual({ assigned: 0 });
+        const admin = await person(store, "admin", event.id);
+        expect(await errorCode(saveFields(admin, team.id, { tagline: "x" }, {}))).toBe("PROJECT_NOT_FOUND");
+
+        await phase("submission");
+        // Two teammates at once: one project, and neither sees an error.
+        const made = await Promise.all([ana, bo].map(async (u) => createProject(await fresh(u), `By ${u.id}`)));
+        expect(made[0].name).toBe(made[1].name);
+        expect(made[0]).toMatchObject({ id: team.id, teamName: "Les Tuques", started: true });
+        expect(await store.listProjects(event.id)).toHaveLength(1);
+        expect(await errorCode(createProject(await person(store, "participant", event.id), "Alone"))).toBe("NOT_ON_TEAM");
+
+        // Late teams still can.
+        expect(await errorCode(createTeam(await person(store, "participant", event.id), "Late"))).toBe("OK");
+        await phase("voting");
+        expect(await errorCode(createTeam(await person(store, "participant", event.id), "Too late"))).toBe("TEAMS_CLOSED");
+        expect(await errorCode(leaveTeam(await fresh(bo), false))).toBe("TEAMS_CLOSED");
+      });
+
+      it("keeps the team when an organizer deletes its project", async () => {
+        const ana = await person(store, "participant", event.id);
+        const project = await startTeam(ana, "Gone");
+        const judge = await person(store, "judge", event.id);
+        await organizer.setBooth(project.id, "7");
+        await organizer.assignJudge(judge.id, project.id);
+        await phase("voting");
+        await saveScore(judge, { projectId: project.id, scores: fullScores(5) });
+        await organizer.deleteProject(project.id);
+        const after = (await store.getSnapshot(event.id))!;
+        expect([after.projects, after.assignments, after.judgeScores]).toEqual([[], [], []]);
+        expect((await fresh(ana)).projectId).toBe(project.id);
+        await phase("submission");
+        const again = await createProject(await fresh(ana), "Back");
+        expect(again).toMatchObject({ name: "Back", tagline: "" });
+        expect(again.boothNumber).toBeFalsy();
+        await organizer.deleteTeam(project.id);
+        expect(await store.getTeam(project.id)).toBeNull();
+        expect((await fresh(ana)).projectId).toBeUndefined();
+      });
+    });
+
+    describe("theme draw", () => {
+      const THEMES = ["a", "b", "c", "d"].map((id) => ({
+        id, nameFr: `Thème ${id}`, nameEn: `Theme ${id}`, textFr: "", textEn: "",
+      }));
+      const team = async (size = 1) => {
+        const people = await together(size, () => person(store, "participant", event.id));
+        const made = await createTeam(people[0], "T");
+        for (const mate of people.slice(1)) await joinTeam(mate, made.joinCode);
+        return { id: made.id, code: made.joinCode, people: await Promise.all(people.map(fresh)) };
+      };
+      const draw = (user: User, again = false) => drawTheme(user, again);
+      const drawn = async () => (await store.getSnapshot(event.id))!.draws;
+      const spread = async () => {
+        const list = await drawn();
+        const counts = THEMES.map(({ id }) => list.filter((d) => d.themeId === id).length);
+        return Math.max(...counts) - Math.min(...counts);
+      };
+      beforeEach(async () => {
+        await phase("teams");
+        await organizer.setThemes(event.id, THEMES);
+      });
+
+      it("waits for the organizers' button", async () => {
+        const { people: [ana] } = await team();
+        expect(await errorCode(draw(ana))).toBe("DRAW_CLOSED");
+        await expect(store.drawTheme(event.id, ana.projectId!, ana.id)).rejects.toThrow("DRAW_CLOSED");
+        await organizer.releaseThemes(event.id, true);
+        expect(await errorCode(draw(ana))).toBe("OK");
+        await organizer.releaseThemes(event.id, false);
+        expect(await errorCode(draw(ana, true))).toBe("DRAW_CLOSED");
+        await organizer.releaseThemes(event.id, true);
+        await phase("submission");
+        expect(await errorCode(draw((await team()).people[0]))).toBe("OK");
+        await phase("voting");
+        expect(await errorCode(draw(ana, true))).toBe("DRAW_CLOSED");
+        expect(await drawn()).toHaveLength(2);
+      });
+
+      it("gives a team one draw however often, and by however many, it's pressed", async () => {
+        await organizer.releaseThemes(event.id, true);
+        const { people } = await team(4);
+        const first = await Promise.all([...people, ...people].map((user) => draw(user)));
+        expect(new Set(first.map((d) => d.theme.id)).size).toBe(1);
+        expect(first[0].final).toBe(false);
+        const second = await Promise.all([...people, ...people].map((user) => draw(user, true)));
+        expect(new Set(second.map((d) => d.theme.id)).size).toBe(1);
+        expect(second[0].theme.id).not.toBe(first[0].theme.id);
+        expect(second[0]).toMatchObject({ final: true, previous: { id: first[0].theme.id } });
+        expect(second[0].wheel).toHaveLength(3);
+        expect(await drawn()).toHaveLength(1);
+      });
+
+      it("spreads the themes evenly when every team presses at once", async () => {
+        await organizer.releaseThemes(event.id, true);
+        const teams = await together(10, () => team());
+        await Promise.all(teams.map(({ people }) => draw(people[0])));
+        expect(await drawn()).toHaveLength(10);
+        expect(await spread()).toBe(1);
+      });
+
+      it("follows people who already drew into a new team", async () => {
+        await organizer.releaseThemes(event.id, true);
+        const { id, code, people: [ana, bo] } = await team(2);
+        const first = await draw(ana);
+        // Someone who joins after the draw is part of it too.
+        const late = await person(store, "participant", event.id);
+        await joinTeam(late, code);
+        for (const user of [late, bo]) {
+          await leaveTeam(await fresh(user), false);
+          await createTeam(await fresh(user), "Fresh start");
+          const own = await draw(await fresh(user));
+          expect(own).toMatchObject({ carried: true, final: false, theme: { id: first.theme.id } });
+        }
+        // Used up is used up, even after the team is gone.
+        await draw(ana, true);
+        await leaveTeam(await fresh(ana), true);
+        expect(await store.getTeam(id)).toBeNull();
+        await createTeam(await fresh(ana), "Again");
+        const again = await draw(await fresh(ana));
+        expect(again).toMatchObject({ carried: true, final: true });
+        expect((await draw(await fresh(ana), true)).theme.id).toBe(again.theme.id);
+        // Only an organizer can give a new one.
+        await organizer.clearDraw((await fresh(ana)).projectId!);
+        expect(await draw(await fresh(ana))).toMatchObject({ carried: false, final: false });
+      });
+
+      it("survives the project, and is cleared only on purpose", async () => {
+        await organizer.releaseThemes(event.id, true);
+        await phase("submission");
+        const { id, people: [ana] } = await team();
+        const first = await draw(ana);
+        await createProject(ana, "P");
+        await deleteTeamProject(ana, id, 1);
+        expect((await draw(ana)).theme.id).toBe(first.theme.id);
+        expect((await loadDraw((await store.getEvent(event.id))!, id))?.theme.id).toBe(first.theme.id);
+        await organizer.clearDraw(id);
+        expect(await errorCode(draw(ana, true))).toBe("DRAW_CLEARED");
+      });
+
+      it("is for teams, and only their members", async () => {
+        await organizer.releaseThemes(event.id, true);
+        const { id } = await team();
+        const loner = await person(store, "participant", event.id);
+        expect(await errorCode(draw(loner))).toBe("NOT_ON_TEAM");
+        await expect(store.drawTheme(event.id, id, loner.id)).rejects.toThrow("NOT_ON_TEAM");
+        expect(await errorCode(draw(await person(store, "voter", event.id)))).toBe("PRESENTERS_ONLY");
+        expect(await drawn()).toEqual([]);
+      });
+
+      it("protects themes that were drawn", async () => {
+        const without = (id: string) => THEMES.filter((theme) => theme.id !== id);
+        await organizer.releaseThemes(event.id, true);
+        const { people: [ana] } = await team();
+        const { theme } = await draw(ana);
+        expect(await errorCode(organizer.setThemes(event.id, without(theme.id)))).toBe("THEME_DRAWN");
+        const reworded = THEMES.map((t) => ({ ...t, nameEn: `New ${t.id}` }));
+        await organizer.setThemes(event.id, reworded);
+        expect((await draw(ana)).theme.nameEn).toBe(`New ${theme.id}`);
+        expect(await errorCode(organizer.setThemes(event.id, reworded.filter((t) => t.id === theme.id)))).toBe("THEMES_TOO_FEW");
+        const empty = eventFixture();
+        await store.insertEvent(empty);
+        expect(await errorCode(organizer.releaseThemes(empty.id, true))).toBe("THEMES_TOO_FEW");
+      });
+    });
+
     describe("project edits", () => {
       let project: Project;
       let user: User;
       beforeEach(async () => {
         const created = await person(store, "participant", event.id);
-        project = await createTeam(created, "Team");
+        project = await startTeam(created, "Team");
         user = await fresh(created);
       });
 
@@ -549,20 +743,7 @@ export function describeRules(index: number) {
       });
     });
 
-    // Without its migration the prize doesn't exist yet, and nothing else breaks.
-    const hasPrize = index !== 1;
-    it.runIf(!hasPrize)("shows no prize before its migration, and still replaces codes", async () => {
-      expect((await store.getEvent(event.id))?.entrepreneurJoinCode).toBe("");
-      expect(await errorCode(previewCode(event.entrepreneurJoinCode))).toBe("CODE_INVALID");
-      expect(await loadPrize(event)).toMatchObject({ winner: null });
-      expect((await store.getSnapshot(event.id))?.prizePick).toBeNull();
-      await organizer.regenerateCodes(event.id);
-      const after = (await store.getEvent(event.id))!;
-      expect(after.voterJoinCode).not.toBe(event.voterJoinCode);
-      expect(after.judgeInviteCode).not.toBe(event.judgeInviteCode);
-    });
-
-    describe.runIf(hasPrize)("the entrepreneurship prize", () => {
+    describe("the entrepreneurship prize", () => {
       const join = (name: string) =>
         register({
           name,
@@ -620,7 +801,7 @@ export function describeRules(index: number) {
         const elsewhere = eventFixture({ phase: "voting" });
         await store.insertEvent(elsewhere);
         const foreign = projectFixture(elsewhere.id);
-        await store.insertProject(foreign);
+        await store.insertTeam(foreign);
         expect(await pick(ana, foreign.id)).toBe("PROJECT_NOT_FOUND");
         await organizer.setVeto(b, true);
         expect(await pick(ana, b)).toBe("PROJECT_DISQUALIFIED");
@@ -699,23 +880,15 @@ export function describeRules(index: number) {
       });
 
       it("sets and clears the countdown", async () => {
-        const quiet = vi
-          .spyOn(console, "error")
-          .mockImplementation(() => undefined);
         const endsAt = "2027-01-09T12:00:00.000Z";
-        const result = await errorCode(organizer.setTimer(event.id, endsAt));
-        if (name === "Supabase before the migration") {
-          expect(result).toBe("TIMER_NEEDS_MIGRATION");
-        } else {
-          const saved = await store.getEvent(event.id);
-          expect(new Date(saved!.phaseEndsAt!).toISOString()).toBe(endsAt);
-        }
+        await organizer.setTimer(event.id, endsAt);
+        const saved = await store.getEvent(event.id);
+        expect(new Date(saved!.phaseEndsAt!).toISOString()).toBe(endsAt);
         // Changing phase must work either way, and drops the old end time.
         await phase("voting");
         const after = await store.getEvent(event.id);
         expect(after).toMatchObject({ phase: "voting" });
         expect(after!.phaseEndsAt || undefined).toBeUndefined();
-        quiet.mockRestore();
       });
     });
   });

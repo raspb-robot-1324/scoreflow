@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
+import { ThemeNote } from "@/components/draw/theme-note";
 import { Photos } from "@/components/projects/photos";
 import { Qr, siteOrigin } from "@/components/projects/qr";
 import { PrizeButton } from "@/components/prize/prize-button";
@@ -10,7 +11,7 @@ import { Page } from "@/components/shell/page";
 import { PixelIcon } from "@/components/ui/pixel-icon";
 import { Window } from "@/components/ui/window";
 import { BallotButton } from "@/components/voting/ballot-button";
-import { getTranslator } from "@/lib/i18n/server";
+import { getLocale, getTranslator } from "@/lib/i18n/server";
 import {
   canBrowseProjects,
   canEditSubmissions,
@@ -20,6 +21,7 @@ import {
   isStaff,
 } from "@/lib/phase-access";
 import { rankedPicks, requiredPicks } from "@/lib/scoring";
+import { loadDraw } from "@/lib/services/draw";
 import { loadPrize } from "@/lib/services/prize";
 import { getStore } from "@/lib/store";
 import { getViewer } from "@/lib/viewer";
@@ -57,6 +59,7 @@ export default async function ProjectPage({ params }: Props) {
   const detail = projectDetail(project, await store.listMembers([id]));
   const staff = isStaff(user);
   const own = user?.projectId === id;
+  const draw = staff ? await loadDraw(event, id) : null;
 
   const links = [
     { href: detail.websiteUrl, label: t("field.websiteUrl") },
@@ -178,6 +181,9 @@ export default async function ProjectPage({ params }: Props) {
           </Window>
           {staff && (
             <Window title={t("staff.title")}>
+              {draw && (
+                <ThemeNote draw={draw} label={t("draw.theirs")} locale={await getLocale()} className="mb-3.5" />
+              )}
               <StaffPanel projectId={id} info={moderation(project)} readOnly={Boolean(user?.viewAs)} />
             </Window>
           )}

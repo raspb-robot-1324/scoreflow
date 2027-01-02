@@ -5,7 +5,7 @@
 | | Sees | Does |
 |---|---|---|
 | **Anyone** | Projects | |
-| **Presenter** | Their project, projects | Writes the project page with up to 3 teammates |
+| **Presenter** | Their team, theme and project, projects | Makes or joins a team of up to 4, draws its theme, writes the project page |
 | **Public** | Ballot, projects | Ranks their favourites (3 by default) |
 | **Judge** | Their tables, projects, results | Scores with the event's rubric |
 | **Entrepreneurship team** | Projects, their prize | Chooses who wins "Meilleur potentiel entrepreneurial" |
@@ -18,6 +18,7 @@ An account gets its role from the code it signs up with. Presenters can't vote.
 | | Presenters | Public | Judges | Entrepreneurship team |
 |---|---|---|---|---|
 | **Before the event** | Sign up | Sign up | Sign up | Sign up |
+| **Teams** | Make a team or join one, draw a theme | Wait | Wait | Wait |
 | **Submissions** | Write their page | Browse | Browse | Browse |
 | **Voting** | See their table; the page is locked | Vote | Score | Choose their winner |
 | **Judging** | Stay at their table | See what they picked | Score | Choose their winner |
@@ -25,6 +26,21 @@ An account gets its role from the code it signs up with. Presenters can't vote.
 
 Only an organizer changes the phase, and can go back. Open pages follow by
 themselves.
+
+## Teams and the theme draw
+
+- A team comes first and has its own name. Its project is created later, during
+  submissions. Someone working alone makes a team of one.
+- Until they have a team, presenters see a reminder on every page.
+- Organizers write the themes and release them with one button. Until then, teams
+  only see a locked button.
+- One press draws for the whole team. Each theme goes to about as many teams as the
+  others.
+- One second draw per team. It never gives the same theme, and it's final.
+- Whoever joins later gets the team's theme. Someone who leaves and makes another team
+  takes the theme they already drew with them.
+- The project page, judges and organizers see the theme next to the project.
+- Teams can form and draw until submissions close.
 
 ## Project pages
 
@@ -56,6 +72,7 @@ themselves.
 - Table numbers, printable signs with QR codes.
 - Judges shared out evenly, or by hand. The number per project can change at any
   time; judges keep what they have already scored.
+- Themes: write, release, pause, and give a team a new draw.
 - Roles, teams, new passwords, new codes.
 - Remove someone from the website: their account, vote and scores go; their project
   stays.

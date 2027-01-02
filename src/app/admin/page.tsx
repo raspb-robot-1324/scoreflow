@@ -8,6 +8,7 @@ import { PeoplePanel } from "@/components/admin/people-panel";
 import { ProjectsPanel } from "@/components/admin/projects-panel";
 import { RubricPanel } from "@/components/admin/rubric-panel";
 import { Qr, siteOrigin } from "@/components/projects/qr";
+import { TeamsPanel } from "@/components/admin/teams-panel";
 import { AutoRefresh } from "@/components/shell/auto-refresh";
 import { Page } from "@/components/shell/page";
 import { compareBooths } from "@/lib/assign";
@@ -16,11 +17,13 @@ import { getTranslator } from "@/lib/i18n/server";
 import { tally } from "@/lib/preflight";
 import { countedScores } from "@/lib/scoring";
 import { getStore } from "@/lib/store";
+import { teamNameOf } from "@/lib/team";
+import { themesStatus } from "@/lib/themes";
 import type { EventSnapshot } from "@/lib/types";
 import { requireViewer } from "@/lib/viewer";
-import { moderation, projectSummary } from "@/lib/views";
+import { moderation, projectSummary, teamNames } from "@/lib/views";
 
-const TABS = ["now", "projects", "judges", "people", "codes", "rubric", "event"] as const;
+const TABS = ["now", "teams", "projects", "judges", "people", "codes", "rubric", "event"] as const;
 type Tab = (typeof TABS)[number];
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -102,6 +105,36 @@ async function Panel({
           />
         </>
       );
+    case "teams":
+      return (
+        <>
+          <AutoRefresh seconds={10} />
+          <TeamsPanel
+            phase={event.phase}
+            status={themesStatus(event)}
+            themes={event.themes}
+            teamless={tally(snapshot).withoutTeam}
+            teams={snapshot.teams
+              .map((team) => {
+                const draw = snapshot.draws.find((d) => d.teamId === team.id);
+                return {
+                  id: team.id,
+                  name: teamNameOf(team),
+                  members: teamNames(team, users),
+                  joinCode: team.joinCode,
+                  project: team.started ? team.name : undefined,
+                  theme: draw && {
+                    id: draw.themeId,
+                    previousId: draw.previousId,
+                    carried: draw.carried,
+                    by: users.find((u) => u.id === draw.drawnBy)?.name,
+                  },
+                };
+              })
+              .sort((a, b) => a.name.localeCompare(b.name))}
+          />
+        </>
+      );
     case "projects":
       return (
         <ProjectsPanel
@@ -137,7 +170,7 @@ async function Panel({
       );
     }
     case "people": {
-      const names = new Map(projects.map((p) => [p.id, p.name]));
+      const names = new Map(snapshot.teams.map((team) => [team.id, team.name || teamNameOf(team)]));
       const voters = new Set(peerBallots.map((ballot) => ballot.voterId));
       return (
         <PeoplePanel
